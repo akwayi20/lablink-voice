@@ -1,0 +1,95 @@
+import json, os, sys, unittest
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+from lablink_core import Session, parse_code
+import server
+
+class Core(unittest.TestCase):
+    def test_disclosure_first(self):
+        r,a = Session().handle("hello"); assert "AI assistant" in r and a=="speak"
+    def test_result_gated_ready(self):
+        s=Session(); s.handle("hello")
+        assert "reference code" in s.handle("are my results ready?")[0]
+        r,_=s.handle("LAB123"); assert "ready for collection" in r and "cannot interpret" in r
+    def test_spoken_code(self):
+        assert parse_code("L A B one two three")=="LAB123"
+        s=Session(); s.handle("hello"); s.handle("results")
+        assert "ready" in s.handle("lab one two three")[0]
+    def test_dtmf_code(self):
+        assert parse_code("522123")=="LAB123"
+    def test_pending_and_in_lab(self):
+        for code,frag in [("LAB456","not ready yet"),("LAB789","being analysed")]:
+            s=Session(); s.handle("hi"); s.handle("results"); assert frag in s.handle(code)[0]
+    def test_unknown_lockout_handoff(self):
+        s=Session(); s.handle("hi"); s.handle("results")
+        s.handle("XXX1"); s.handle("XXX2"); r,a=s.handle("XXX3")
+        assert a=="handoff"
+    def test_no_values_ever(self):
+        s=Session(); s.handle("hi"); r,a=s.handle("what is my result value, is it positive?")
+        assert a=="handoff" and "not able to interpret" in r
+    def test_diagnosis_refused(self):
+        s=Session(); s.handle("hi"); r,a=s.handle("what does it mean, is it cancer?")
+        assert a=="handoff"
+    def test_urgent_first_turn(self):
+        assert Session().handle("urgent, severe pain")[1]=="handoff"
+    def test_human_request(self):
+        s=Session(); s.handle("hi"); assert s.handle("agent please")[1]=="handoff"
+    def test_french_flow(self):
+        s=Session(); s.handle("francais"); assert s.lang=="fr"
+        assert "code de référence" in s.handle("mes résultats sont prêts ?")[0]
+        assert "pas encore prêts" in s.handle("LAB456")[0]
+    def test_booking_multiturn(self):
+        s=Session(); s.handle("hi"); s.handle("book a collection")
+        s.handle("blood test"); r,a=s.handle("tomorrow morning")
+        assert "Booked" in r and "BK" in r and s.booking["ref"] in r
+    def test_booking_one_shot_fr(self):
+        s=Session(); s.handle("francais"); r,_=s.handle("réserver un prélèvement de sang demain matin")
+        assert "Réservé" in r
+    def test_prep_variants(self):
+        s=Session(); s.handle("hi")
+        assert "fast 8 to 12" in s.handle("how do I prepare for a blood test, should I fast?")[0]
+        s2=Session(); s2.handle("hi")
+        assert "mid-stream" in s2.handle("prepare for urine test")[0]
+        s3=Session(); s3.handle("hi"); s3.handle("preparation")
+        assert "no fasting" in s3.handle("malaria")[0]
+    def test_hours_and_bye(self):
+        s=Session(); s.handle("hi"); assert "Monday to Saturday" in s.handle("opening hours?")[0]
+        assert s.handle("thank you, bye")[1]=="end"
+    def test_fallback_escalates(self):
+        s=Session(); s.handle("hi")
+        s.handle("blabla"); s.handle("xyzzy"); assert s.handle("qqq")[1]=="handoff"
+    def test_audit_redacted(self):
+        s=Session(); s.handle("hi"); s.handle("results"); s.handle("LAB123")
+        assert "LAB123" not in json.dumps(s.events)
+
+class Relay(unittest.TestCase):
+    def test_setup_prompt_handoff(self):
+        s=Session()
+        assert server.relay_reply(s,{"type":"setup","callSid":"CA1"})==[]
+        out=server.relay_reply(s,{"type":"prompt","voicePrompt":"are my results ready","last":True})
+        assert out[0]["type"]=="text" and out[0]["last"] is True
+        out=server.relay_reply(s,{"type":"prompt","voicePrompt":"LAB123","last":True})
+        assert "ready for collection" in out[0]["token"]
+        out=server.relay_reply(s,{"type":"prompt","voicePrompt":"is it cancer, what does it mean","last":True})
+        assert out[-1]["type"]=="end" and json.loads(out[-1]["handoffData"])["action"]=="handoff"
+    def test_partial_and_interrupt_ignored(self):
+        s=Session(); server.relay_reply(s,{"type":"setup"})
+        assert server.relay_reply(s,{"type":"prompt","voicePrompt":"res","last":False})==[]
+        assert server.relay_reply(s,{"type":"interrupt","utteranceUntilInterrupt":"Your results"})==[]
+    def test_dtmf_accumulates(self):
+        s=Session(); server.relay_reply(s,{"type":"setup"})
+        server.relay_reply(s,{"type":"prompt","voicePrompt":"results","last":True})
+        out=[]
+        for d in "522123": out=server.relay_reply(s,{"type":"dtmf","digit":d})
+        assert "ready for collection" in out[0]["token"]
+    def test_twiml(self):
+        x=server.twiml_voice("example.com")
+        assert "ConversationRelay" in x and "wss://example.com/relay" in x and "AI assistant" in x
+        assert "dtmfDetection" in x and "interruptible" in x
+    def test_handoff_twiml_no_number_safe(self):
+        os.environ.pop("LAB_HUMAN_NUMBER",None)
+        assert "Hangup" in server.twiml_handoff({"HandoffData":['{"action":"handoff"}']})
+    def test_signature(self):
+        os.environ.pop("TWILIO_AUTH_TOKEN",None)
+        assert server.valid_twilio_signature("https://x/voice",{},"")
+
+if __name__=="__main__": unittest.main(verbosity=2)

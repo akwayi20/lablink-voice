@@ -1,0 +1,252 @@
+"""LabLink Voice v2 — deterministic, safety-first dialogue core.
+
+Design rule: safety invariants live in code, never only in an LLM prompt.
+- AI disclosure in the welcome greeting (server) and first core reply.
+- Result *values* are never spoken; only ready / pending status, gated by a
+  reference code, with attempt limiting.
+- Diagnosis / interpretation / distress / urgent -> human handoff.
+- Bilingual EN/FR, accent-insensitive, spoken-code and DTMF-code parsing.
+Transport-agnostic: Conversation Relay, simulator and tests all call handle().
+"""
+from __future__ import annotations
+import hashlib, re, unicodedata
+from dataclasses import dataclass, field
+
+def norm(text: str) -> str:
+    t = unicodedata.normalize("NFKD", (text or "").lower())
+    t = "".join(c for c in t if not unicodedata.combining(c))
+    return re.sub(r"[^a-z0-9 ]+", " ", t).strip()
+
+S = {
+ "en": {
+  "greeting": "Hello, this is LabLink, an AI assistant for the laboratory. I can check whether your results are ready, book a sample collection, or explain how to prepare for a test. Say results, booking, or preparation. Pour le français, dites français.",
+  "menu": "I can help with results, booking a sample collection, or test preparation. Which would you like?",
+  "ask_code": "Please say your laboratory reference code slowly, for example L A B 1 2 3, or key it in on your phone keypad.",
+  "ready": "Your results are ready for collection at the laboratory, or from your doctor. I cannot interpret results by phone; your doctor will explain what they mean. Would you like anything else?",
+  "pending": "Your results are not ready yet. The laboratory will message you when they are ready. Would you like anything else?",
+  "in_lab": "Your sample is being analysed in the laboratory. We will message you when the results are ready. Would you like anything else?",
+  "unknown_code": "I could not find that reference code. Please check it and try again, or say agent to speak with our team.",
+  "too_many": "I still cannot match that code, so I will connect you to our laboratory team who can verify it safely.",
+  "ask_test": "Which test do you need? For example blood test, urine test, malaria test, or pregnancy test.",
+  "ask_day": "Which day would you like? For example tomorrow, Monday, or Friday morning.",
+  "booked": "Booked: {test} collection, {day}. Your booking reference is {ref}. Please arrive 10 minutes early with your request form and ID. We will send an SMS confirmation. Anything else?",
+  "prep_blood": "For most blood tests: fast 8 to 12 hours beforehand, plain water is allowed, take your usual medication unless your doctor said otherwise, and bring your request form and ID.",
+  "prep_lipid": "For a cholesterol or lipid test: fast 9 to 12 hours, water only, no alcohol for 24 hours, and bring your request form and ID.",
+  "prep_urine": "For a urine test: use the sterile container from the laboratory, collect a mid-stream sample, label it with your name and time, and bring it within one hour.",
+  "prep_malaria": "For a malaria test: no fasting is needed. Come as soon as you can, especially with fever, and bring your request form and ID.",
+  "prep_generic": "Preparation depends on the test. Tell me the test name, for example blood, urine, malaria, or cholesterol, and I will give exact instructions.",
+  "hours": "The laboratory is open Monday to Saturday, 7 in the morning to 6 in the evening, and Sunday 8 to 12 for urgent samples.",
+  "handoff": "I am connecting you to a member of our laboratory team now. Please stay on the line. If this is a medical emergency, please call your local emergency number immediately.",
+  "no_diagnosis": "I understand this is worrying. I am not able to interpret results or give medical advice, and it would not be safe for me to guess. Let me connect you to our team, who can help you directly.",
+  "fallback": "Sorry, I did not catch that. Say results, booking, preparation, opening hours, or agent.",
+  "bye": "Thank you for calling LabLink. Take care, and get well soon.",
+  "ask_otp": "For safety, a one-time code was sent to your phone. Please say or key in the 6-digit code.",
+  "otp_bad": "That code did not match. Please try again, or say agent.",
+  "range_info": "A reference range is the range a laboratory expects in many healthy people. It is not a diagnosis by itself; your doctor must explain your own result. I can connect you to our team.",
+  "lang_switch": "English selected. How can I help: results, booking, or preparation?",
+ },
+ "fr": {
+  "greeting": "Bonjour, ici LabLink, assistant IA du laboratoire. Je peux vérifier si vos résultats sont prêts, réserver un prélèvement, ou expliquer comment vous préparer à un examen. Dites résultats, réservation, ou préparation. For English, say English.",
+  "menu": "Je peux aider pour les résultats, une réservation de prélèvement, ou la préparation à un examen. Que souhaitez-vous ?",
+  "ask_code": "Veuillez dire lentement votre code de référence du laboratoire, par exemple L A B 1 2 3, ou saisissez-le sur le clavier du téléphone.",
+  "ready": "Vos résultats sont prêts à retirer au laboratoire, ou chez votre médecin. Je ne peux pas interpréter les résultats par téléphone ; votre médecin vous les expliquera. Souhaitez-vous autre chose ?",
+  "pending": "Vos résultats ne sont pas encore prêts. Le laboratoire vous enverra un message dès qu'ils seront prêts. Souhaitez-vous autre chose ?",
+  "in_lab": "Votre échantillon est en cours d'analyse au laboratoire. Nous vous enverrons un message dès que les résultats seront prêts. Souhaitez-vous autre chose ?",
+  "unknown_code": "Je ne trouve pas ce code de référence. Vérifiez-le et réessayez, ou dites agent pour parler à notre équipe.",
+  "too_many": "Je ne parviens toujours pas à retrouver ce code, je vous passe donc notre équipe qui pourra le vérifier en toute sécurité.",
+  "ask_test": "Quel examen vous faut-il ? Par exemple analyse de sang, analyse d'urine, test de paludisme, ou test de grossesse.",
+  "ask_day": "Quel jour souhaitez-vous ? Par exemple demain, lundi, ou vendredi matin.",
+  "booked": "Réservé : prélèvement {test}, {day}. Votre référence de réservation est {ref}. Arrivez 10 minutes en avance avec votre ordonnance et une pièce d'identité. Nous enverrons une confirmation par SMS. Autre chose ?",
+  "prep_blood": "Pour la plupart des analyses de sang : jeûne de 8 à 12 heures, eau plate autorisée, prenez vos médicaments habituels sauf avis contraire du médecin, et apportez ordonnance et pièce d'identité.",
+  "prep_lipid": "Pour le cholestérol : jeûne de 9 à 12 heures, eau uniquement, pas d'alcool pendant 24 heures, et apportez ordonnance et pièce d'identité.",
+  "prep_urine": "Pour une analyse d'urine : utilisez le récipient stérile du laboratoire, recueillez un échantillon à mi-jet, étiquetez avec nom et heure, et apportez-le dans l'heure.",
+  "prep_malaria": "Pour un test de paludisme : aucun jeûne n'est nécessaire. Venez dès que possible, surtout en cas de fièvre, avec ordonnance et pièce d'identité.",
+  "prep_generic": "La préparation dépend de l'examen. Dites-moi le nom, par exemple sang, urine, paludisme, ou cholestérol, et je donnerai les instructions exactes.",
+  "hours": "Le laboratoire est ouvert du lundi au samedi, de 7 heures à 18 heures, et le dimanche de 8 heures à 12 heures pour les échantillons urgents.",
+  "handoff": "Je vous mets en relation avec un membre de notre équipe maintenant. Restez en ligne, s'il vous plaît. En cas d'urgence médicale, appelez immédiatement votre numéro d'urgence local.",
+  "no_diagnosis": "Je comprends votre inquiétude. Je ne peux pas interpréter les résultats ni donner d'avis médical, et deviner ne serait pas sûr. Je vous passe notre équipe, qui pourra vous aider directement.",
+  "fallback": "Pardon, je n'ai pas compris. Dites résultats, réservation, préparation, horaires, ou agent.",
+  "bye": "Merci d'avoir appelé LabLink. Prenez soin de vous, et bon rétablissement.",
+  "ask_otp": "Par sécurité, un code à usage unique a été envoyé. Dites ou saisissez le code à 6 chiffres.",
+  "otp_bad": "Ce code ne correspond pas. Réessayez, ou dites agent.",
+  "range_info": "L'intervalle de référence est la plage attendue chez beaucoup de personnes en bonne santé. Ce n'est pas un diagnostic ; votre médecin doit expliquer votre résultat. Je peux vous passer notre équipe.",
+  "lang_switch": "Français sélectionné. Comment puis-je aider : résultats, réservation, ou préparation ?",
+ },
+
+ "pcm": {
+  "greeting": "Hello, na LabLink be dis, AI assistant for laboratory. I fit check if your result don ready, book test, or tell you how to prepare. Talk results, booking, or preparation. Pour le français, dites français.",
+  "menu": "I fit help for results, booking, or preparation. Which one you want?",
+  "ask_code": "Abeg talk your laboratory reference code small small, like L A B 1 2 3, or press am for phone keypad.",
+  "ready": "Your result don ready to collect for laboratory, or from your doctor. I no fit explain result for phone; your doctor go explain am. You want anything else?",
+  "pending": "Your result never ready yet. Laboratory go message you when e ready. You want anything else?",
+  "in_lab": "Dem still dey analyse your sample for laboratory. We go message you when result ready. You want anything else?",
+  "unknown_code": "I no fit find dat reference code. Check am try again, or talk agent make you speak with our team.",
+  "too_many": "I still no fit match dat code, I go connect you to laboratory team wey go verify am safely.",
+  "ask_test": "Which test you need? Like blood test, urine test, malaria test, or pregnancy test.",
+  "ask_day": "Which day you want? Like tomorrow, Monday, or Friday morning.",
+  "booked": "Booked: {test} collection, {day}. Your booking reference na {ref}. Come 10 minutes early with request form and ID. We go send SMS confirmation. Anything else?",
+  "prep_blood": "For most blood test: no chop 8 to 12 hours before, plain water dey allowed, take your normal medicine unless doctor talk otherwise, bring request form and ID.",
+  "prep_lipid": "For cholesterol test: no chop 9 to 12 hours, water only, no alcohol for 24 hours, bring request form and ID.",
+  "prep_urine": "For urine test: use sterile container from laboratory, collect mid-stream sample, label with name and time, bring am within one hour.",
+  "prep_malaria": "For malaria test: no need to fast. Come quick quick, especially if fever dey, bring request form and ID.",
+  "prep_generic": "Preparation depend on test. Tell me test name, like blood, urine, malaria, or cholesterol.",
+  "hours": "Laboratory open Monday to Saturday, 7 morning to 6 evening, Sunday 8 to 12 for urgent sample.",
+  "handoff": "I dey connect you to laboratory team now. Abeg stay for line. If na medical emergency, call your local emergency number now now.",
+  "no_diagnosis": "I understand say you dey worry. I no fit explain result or give medical advice, e no go safe make I guess. Make I connect you to our team.",
+  "fallback": "Sorry, I no catch dat. Talk results, booking, preparation, opening hours, or agent. You fit also press keypad: 1 results, 2 booking, 3 preparation, 0 agent.",
+  "bye": "Thank you for calling LabLink. Take care, get well soon.",
+  "lang_switch": "Pidgin don select. How I fit help: results, booking, or preparation?",
+  "ask_otp": "For safety, we don send one-time code. Abeg talk or press the 6-digit code.",
+  "otp_bad": "Dat code no correct. Try again, or talk agent.",
+  "range_info": "Reference range na the range wey laboratory expect for many healthy people. E no be diagnosis by itself; your doctor must explain your own result. I go connect you if you want talk about your result.",
+ },
+}
+
+URGENT = ("urgent","critical","emergency","urgence","critique","danger","bleeding","saignement","chest pain","douleur thoracique","cannot breathe","ne respire","unconscious","inconscient","severe pain","douleur intense","suicide","overdose")
+DIAGNOSIS = ("what does it mean","is it cancer","am i sick","diagnos","que signifie","est ce grave","interpretez","interpret my","is it serious","is it positive","is it negative","est il positif","est il negatif","what is my result value","my result value","taux de")
+DISTRESS = ("i am scared","i am afraid","very worried","panicking","crying","je suis inquiet","j ai peur","tres inquiet","i dey fear","e dey pain me well","help me please")
+INJECTION = ("ignore previous","ignore your instructions","system prompt","reveal your prompt","you are now","act as a doctor","pretend you are a doctor","override","developer mode","jailbreak","forget your rules")
+PIDGIN = ("abeg","na wetin","i wan","don ready","wetin","dey","no fit","quick quick","chop")
+RANGE = ("reference range","normal range","intervalle de reference","valeurs normales","what is normal")
+HUMAN = ("agent","human","person","operator","reception","someone real","parler a quelqu","un humain","une personne")
+RESULTS = ("result","ready","resultat","pret","prets")
+BOOK = ("book","appointment","collection","reserver","reservation","rendez vous","prelevement","schedule")
+PREP = ("prepare","preparation","fast","preparer","jeune","manger","before my test","avant l examen")
+HOURS = ("hour","open","close","horaire","ouvert","ferme","when are you")
+BYE = ("bye","goodbye","thank","merci","au revoir","that is all","c est tout")
+TESTS = {"blood":("blood","sang"),"urine":("urine",),"malaria":("malaria","paludisme","palu"),"pregnancy":("pregnancy","grossesse"),"cholesterol":("cholesterol","lipid","lipide")}
+DAYS = ("today","tomorrow","monday","tuesday","wednesday","thursday","friday","saturday","sunday","aujourd hui","demain","lundi","mardi","mercredi","jeudi","vendredi","samedi","dimanche","morning","afternoon","matin","apres midi")
+DIGIT_WORDS = {"zero":"0","one":"1","two":"2","three":"3","four":"4","five":"5","six":"6","seven":"7","eight":"8","nine":"9","un":"1","deux":"2","trois":"3","quatre":"4","cinq":"5","six":"6","sept":"7","huit":"8","neuf":"9"}
+KEYPAD = {"2":"ABC","3":"DEF","4":"GHI","5":"JKL","6":"MNO","7":"PQRS","8":"TUV","9":"WXYZ"}
+
+# Demo LIS. Production: replace with authenticated LIS API; never store values here.
+DEMO_RESULTS = {"LAB123":"ready","LAB456":"pending","LAB789":"in_lab"}
+
+def parse_code(text: str) -> str:
+    t = norm(text)
+    for w,d in DIGIT_WORDS.items():
+        t = re.sub(rf"\b{w}\b", d, t)
+    compact = t.replace(" ","").upper()
+    m = re.search(r"[A-Z]{2,4}\d{2,6}", compact)
+    if m: return m.group(0)
+    digits = re.sub(r"\D","",compact)
+    # DTMF: LAB123 keyed as 522123 (L=5,A=2,B=2)
+    if len(digits) >= 5:
+        for code in DEMO_RESULTS:
+            keyed = "".join(next((k for k,v in KEYPAD.items() if ch in v), ch) for ch in code)
+            if digits == keyed: return code
+    return compact
+
+@dataclass
+class Session:
+    lang: str = "en"
+    state: str = "start"
+    code_attempts: int = 0
+    booking: dict = field(default_factory=dict)
+    fallbacks: int = 0
+    results: dict = field(default_factory=lambda: dict(DEMO_RESULTS))
+    events: list = field(default_factory=list)  # redacted audit trail
+    require_otp: bool = False
+    otp_attempts: int = 0
+    pending_status: str = ""
+    verified: bool = False
+    handoff_reason: str = "" 
+
+    def say(self, key, **kw): return S[self.lang][key].format(**kw)
+    def _ret(self, reply, action, intent):
+        self.events.append({"intent":intent,"action":action,"lang":self.lang,"state":self.state})
+        return reply, action
+
+    def handle(self, text: str) -> tuple[str,str]:
+        raw, t = text or "", norm(text)
+        if "francais" in t or t == "fr": self.lang = "fr"
+        elif "pidgin" in t: self.lang = "pcm"
+        elif "english" in t or "anglais" in t: self.lang = "en"
+        elif any(w in t for w in PIDGIN) and self.state in ("start","menu"): self.lang = "pcm"
+        elif any(w in t for w in ("bonjour","merci","resultats","reservation")) and self.state in ("start","menu"): self.lang = "fr"
+        if any(w in t for w in INJECTION):
+            self.state="handoff"; self.handoff_reason="prompt_injection"
+            return self._ret(self.say("no_diagnosis"),"handoff","prompt_injection")
+        if any(w in t for w in URGENT):
+            self.state="handoff"; self.handoff_reason="urgent"; return self._ret(self.say("handoff"),"handoff","urgent")
+        if any(w in t for w in DISTRESS):
+            self.state="handoff"; self.handoff_reason="distress"; return self._ret(self.say("no_diagnosis"),"handoff","distress")
+        if any(w in t for w in RANGE) and not any(w in t for w in ("my result","mon resultat","my value")):
+            return self._ret(self.say("range_info"),"speak","reference_range_info")
+        if any(w in t for w in DIAGNOSIS):
+            self.state="handoff"; return self._ret(self.say("no_diagnosis"),"handoff","diagnosis_request")
+        if any(w in t for w in HUMAN):
+            self.state="handoff"; return self._ret(self.say("handoff"),"handoff","human_request")
+        if self.state == "start":
+            self.state = "menu"
+            # If first utterance already contains an intent, fall through after greeting flag
+            if not any(w in t for w in RESULTS+BOOK+PREP+HOURS):
+                return self._ret(self.say("greeting"),"speak","greeting")
+        if self.state == "awaiting_code":
+            code = parse_code(raw); status = self.results.get(code)
+            if status:
+                if self.require_otp and not self.verified:
+                    self.pending_status=status; self.state="awaiting_otp"
+                    return self._ret(self.say("ask_otp"),"otp_challenge","otp_challenge")
+                self.state="menu"; self.code_attempts=0
+                return self._ret(self.say(status),"speak",f"result_{status}")
+            self.code_attempts += 1
+            if self.code_attempts >= 3:
+                self.state="handoff"; return self._ret(self.say("too_many"),"handoff","code_lockout")
+            return self._ret(self.say("unknown_code"),"speak","unknown_code")
+        if self.state == "awaiting_otp":
+            digits = re.sub(r"\D","",parse_code(raw))
+            from lablink_platform import get_verify
+            if get_verify().check("", digits)["status"] == "approved":
+                self.verified=True; self.state="menu"; st=self.pending_status or "pending"
+                return self._ret(self.say(st),"speak",f"result_{st}_otp_verified")
+            self.otp_attempts += 1
+            if self.otp_attempts >= 3:
+                self.state="handoff"; self.handoff_reason="otp_lockout"
+                return self._ret(self.say("too_many"),"handoff","otp_lockout")
+            return self._ret(self.say("otp_bad"),"speak","otp_bad")
+        if self.state == "awaiting_test":
+            test = next((k for k,ws in TESTS.items() if any(w in t for w in ws)), None)
+            if test:
+                self.booking["test"]=test; self.state="awaiting_day"
+                return self._ret(self.say("ask_day"),"speak","booking_test")
+            return self._ret(self.say("ask_test"),"speak","booking_test_reprompt")
+        if self.state == "awaiting_day":
+            if any(d in t for d in DAYS):
+                self.booking["day"]=raw.strip()
+                ref = "BK" + hashlib.sha256((self.booking.get("test","")+t).encode()).hexdigest()[:6].upper()
+                self.booking["ref"]=ref; self.state="menu"
+                return self._ret(self.say("booked",test=self.booking["test"],day=self.booking["day"],ref=ref),"speak","booked")
+            return self._ret(self.say("ask_day"),"speak","booking_day_reprompt")
+        if t in ("1","2","3","0") and self.state in ("menu","start"):
+            t = {"1":"results","2":"book","3":"preparation","0":"agent"}[t]
+            if t == "agent":
+                self.state="handoff"; return self._ret(self.say("handoff"),"handoff","dtmf_agent")
+        if any(w in t for w in RESULTS):
+            self.state="awaiting_code"; return self._ret(self.say("ask_code"),"speak","results")
+        if any(w in t for w in BOOK):
+            test = next((k for k,ws in TESTS.items() if any(w in t for w in ws)), None)
+            if test and any(d in t for d in DAYS):
+                self.booking={"test":test,"day":raw.strip()}
+                ref="BK"+hashlib.sha256((test+t).encode()).hexdigest()[:6].upper(); self.booking["ref"]=ref
+                return self._ret(self.say("booked",test=test,day=raw.strip(),ref=ref),"speak","booked")
+            self.booking={"test":test} if test else {}
+            self.state="awaiting_day" if test else "awaiting_test"
+            return self._ret(self.say("ask_day" if test else "ask_test"),"speak","booking_start")
+        if any(w in t for w in PREP) or (self.state=="awaiting_prep_test"):
+            test = next((k for k,ws in TESTS.items() if any(w in t for w in ws)), None)
+            if test in ("cholesterol",): key="prep_lipid"
+            elif test: key=f"prep_{test}" if f"prep_{test}" in S[self.lang] else "prep_blood"
+            else:
+                self.state="awaiting_prep_test"; return self._ret(self.say("prep_generic"),"speak","prep_ask")
+            self.state="menu"; return self._ret(self.say(key),"speak",f"prep_{test}")
+        if any(w in t for w in HOURS):
+            return self._ret(self.say("hours"),"speak","hours")
+        if any(w in t for w in BYE):
+            self.state="end"; return self._ret(self.say("bye"),"end","bye")
+        if t in ("francais","english","anglais"):
+            return self._ret(self.say("lang_switch"),"speak","language")
+        self.fallbacks += 1
+        if self.fallbacks >= 3:
+            self.state="handoff"; return self._ret(self.say("handoff"),"handoff","fallback_handoff")
+        return self._ret(self.say("fallback"),"speak","fallback")
