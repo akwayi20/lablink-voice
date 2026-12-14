@@ -32,3 +32,15 @@ Working bilingual agent with tested safety invariants. v2.1 adds Pidgin auto-det
 
 **Try it:** call [NUMBER — fill after provisioning]. Demo codes LAB123 / LAB456 / LAB789.
 **Repo:** [public GitHub URL] · **Video:** [YouTube <3min]
+
+## Judging criteria map (internal — weave into final text, do not paste table verbatim)
+| Criterion | Judges look for | Our proof today | Still to prove live |
+|---|---|---|---|
+| Technological Implementation | Twilio products, real-time speech/interruptions/latency, AI model | Conversation Relay-ready WS server, interrupt/DTMF handling, signature validation, deterministic safety core, 43 tests + 12 evals + local load test, latency dashboard | Live number + Relay call, measured latency/barge-in (upgrade/$25 credit pending) |
+| Design | Natural turn-taking, fitting voice, graceful errors | AI disclosure first, EN/FR/Pidgin, spoken/DTMF codes, lockout→human, empathetic refusal | Live voice/turn-taking tuning, caller testing |
+| Potential Impact | Real problem, specific audience | Cameroon/Francophone lab callers: status/booking/prep without travel; no values/diagnosis by phone | Pilot metrics — none claimed yet |
+| Innovation/Idea | Beyond support bot | Refusal-to-do-medicine in code, Pidgin, warm handoff summary, MCP lab tools | Live safety-moment demo |
+| Presentation | Live end-to-end call video, audience + Twilio role clear | Demo script ready (<3min) | Record after provisioning; judge number |
+
+## Credit-saving plan (internal)
+Local dev + ngrok tunnel (pay only voice minutes); Voice JavaScript SDK browser testing before PSTN calls (https://www.twilio.com/en-us/blog/developers/tutorials/product/voice-ai-conversationrelay-twilio-voice-sdk); text-first via `/simulate` + tests/evals; smaller model while iterating if LLM added; LLM/speech costs NOT covered by Twilio credit — set provider spending limits first. None of ngrok/SDK/live-call testing claimed as done yet.
