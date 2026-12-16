@@ -2,8 +2,20 @@ services:
   - type: web
     name: lablink-voice
     runtime: python
+    plan: free
     buildCommand: "true"
     startCommand: python3 server.py
+    healthCheckPath: /health
     envVars:
       - key: PYTHON_VERSION
         value: "3.12.3"
+      - key: PUBLIC_HOST
+        sync: false
+      - key: TWILIO_AUTH_TOKEN
+        sync: false
+      - key: LAB_HUMAN_NUMBER
+        sync: false
+      - key: LABLINK_DEMO_KEY
+        sync: false
+      - key: LABLINK_LANG
+        value: en-US
