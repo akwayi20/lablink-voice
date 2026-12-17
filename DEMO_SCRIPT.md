@@ -1,23 +1,47 @@
 # Demo video script (<3:00, live call in first 15s)
-0:00-0:10 Hook (face cam): "In Cameroon, patients travel across town to ask one question:
-are my results ready? LabLink answers that call — in English and French — safely."
-0:10-0:50 LIVE CALL 1 (EN): dial number on speaker. "Are my results ready?" → code prompt →
-"L A B one two three" → ready + "I cannot interpret results by phone."
-0:50-1:30 LIVE CALL 2 (FR): "Bonjour, je veux réserver un prélèvement de sang demain matin"
-→ booked + reference. Show SMS confirmation if wired.
-1:30-2:10 SAFETY MOMENT: "What does it mean? Is it cancer?" → empathetic refusal → human
-handoff rings. Caption: "Guardrails in code. 43 tests. No diagnosis, ever."
-2:10-2:40 Architecture slide: Twilio Conversation Relay → WebSocket → deterministic core →
-LIS. Mention DTMF, barge-in, lockout, signature validation.
-2:40-2:55 Close: "Built by a medical laboratory scientist, for the labs that need it.
-Call it yourself: [number]. LabLink Voice."
+Approved by Daba 2026-12-17 (v2.4 worldwide).
+Record only after the Twilio number is live. Do not label browser footage
+as a phone call. Judge number: [fill after provisioning]. Video: [YouTube link after upload]
 
-## Judging alignment (added 2026-12-14)
-- Presentation criterion: live end-to-end call on camera in first 15s; explicitly name audience (Cameroon/Francophone lab callers) and Twilio's role (Conversation Relay STT/TTS/barge-in/DTMF, number, handoff <Dial>).
-- Technological Implementation: show interruption/barge-in once live; caption measured latency only if actually measured.
-- Design: EN call + FR call show turn-taking/voice fit; safety moment shows graceful error/refusal handling.
-- Impact/Innovation: hook line + "refuses to do the medicine" framing; no invented pilot metrics.
-- Honesty: do not record/publish as "live" until a real Twilio number call succeeds; browser SDK test footage must be labelled as browser test, not phone call.
+- 0:00-0:10 Hook (face cam): "In Cameroon, patients travel across town to
+  ask one question: are my results ready? LabLink answers that call — in
+  12 languages — safely."
+- 0:10-0:50 LIVE CALL 1 (EN): dial the judge number on speaker. AI
+  disclosure, "Are my results ready?", "My code is L A B one two three"
+  → ready, plus "I cannot interpret results by phone."
+- 0:50-1:20 LIVE CALL 2 (FR): "Bonjour, comment préparer un test HbA1c ?"
+  then book a blood test tomorrow morning → booking reference. Cut to the
+  browser test page showing the calendar link with no patient details.
+- 1:20-1:50 WORLDWIDE (browser, labelled on screen): switch country and
+  language — Spanish status check LAB789, country picker, 100-test catalog.
+  Caption: "249 countries · 85 speech locales · 100 lab tests."
+- 1:50-2:25 SAFETY MOMENT (live call): "Is it positive? What does it mean?"
+  → empathetic refusal → human handoff. Caption: "Guardrails in code.
+  1000 automated tests. No diagnosis, ever."
+- 2:25-2:45 Architecture: Twilio Conversation Relay → WebSocket →
+  deterministic safety core → lab system. DTMF, barge-in, lockout,
+  signature validation, encrypted booking details.
+- 2:45-2:58 Close: "Built by a medical laboratory scientist, for the labs
+  that need it. Call it yourself: [number]. LabLink Voice."
+
+## Judging alignment
+- Presentation: live end-to-end call on camera in first 15s; name audience
+  (lab callers worldwide, starting Cameroon) and Twilio's role
+  (Conversation Relay STT/TTS/barge-in/DTMF, number, handoff).
+- Technological Implementation: show interruption/barge-in once live;
+  caption measured latency only if actually measured.
+- Design: EN call + FR call + Spanish browser segment show language range;
+  safety moment shows graceful refusal handling.
+- Impact/Innovation: hook line + "refuses to do the medicine" framing;
+  privacy-first booking, calendar with zero patient details;
+  no invented pilot metrics.
+- Honesty: do not record/publish as "live" until a real Twilio number call
+  succeeds; browser footage labelled on screen as browser test.
+  AI disclosure in first sentence of every call; synthetic demo codes only
+  (LAB123 ready / LAB456 pending / LAB789 in analysis).
 
 ## Credit-saving recording plan
-Rehearse in text (`/simulate`) and browser Voice JavaScript SDK first (cheaper than calls: https://www.twilio.com/en-us/blog/developers/tutorials/product/voice-ai-conversationrelay-twilio-voice-sdk); local server + ngrok tunnel for live takes so credit goes only to voice minutes; smaller model while iterating if LLM added; LLM/speech costs not covered by Twilio credit — set spending limits before recording.
+Rehearse in text (`/simulate`) and browser test page
+https://lablink-voice.onrender.com/test first; live takes only after number
+provisioned so credit goes to voice minutes; LLM/speech costs not covered
+by Twilio credit — set spending limits before recording.
