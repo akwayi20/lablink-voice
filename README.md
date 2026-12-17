@@ -1,8 +1,8 @@
-# LabLink Voice — bilingual laboratory phone agent (Twilio Voice AI Hackathon, Track 1)
+# LabLink Voice — worldwide laboratory phone agent (Twilio Voice AI Hackathon, Track 1)
 
 **Problem.** In Cameroon and much of Francophone Africa, patients travel to the lab just to ask
 "are my results ready?", phone lines go unanswered, and anxious callers ask staff to interpret
-results by phone — unsafe and unscalable. LabLink answers every call in **English or French**,
+results by phone — unsafe and unscalable. LabLink answers calls with full agent replies in **12 languages** (EN, FR, ES, PT, AR, SW, HA, DE, IT, ZH, HI, Cameroonian Pidgin), **249 countries** and **85 browser speech locales** selectable for worldwide testing (see `WORLDWIDE.md`),
 does the logistics, and refuses — by design, in code — to do the medicine.
 
 **What it does (designed for a live phone call via Twilio Conversation Relay; live Twilio proof pending — see judging map below)**
@@ -26,7 +26,7 @@ minimal RFC6455 WebSocket server, so it deploys anywhere in seconds.
 ## Run
 ```bash
 python3 server.py            # PORT=8080 default; GET /health
-python3 -m unittest discover -s tests -v   # 43 tests
+python3 -m unittest discover -s tests -v   # 50 tests
 python3 evals/run_evals.py                  # 12 regression evals
 python3 load_test.py http://localhost:8080 20  # 20 concurrent simulated calls
 curl -X POST localhost:8080/simulate -H 'Content-Type: application/json' \

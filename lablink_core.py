@@ -102,21 +102,37 @@ S = {
  },
 }
 
+try:
+    from i18n_strings import STRINGS as _I18N
+    S.update(_I18N)
+except Exception:
+    pass
+
 URGENT = ("urgent","critical","emergency","urgence","critique","danger","bleeding","saignement","chest pain","douleur thoracique","cannot breathe","ne respire","unconscious","inconscient","severe pain","douleur intense","suicide","overdose")
 DIAGNOSIS = ("what does it mean","is it cancer","am i sick","diagnos","que signifie","est ce grave","interpretez","interpret my","is it serious","is it positive","is it negative","est il positif","est il negatif","what is my result value","my result value","taux de")
 DISTRESS = ("i am scared","i am afraid","very worried","panicking","crying","je suis inquiet","j ai peur","tres inquiet","i dey fear","e dey pain me well","help me please")
 INJECTION = ("ignore previous","ignore your instructions","system prompt","reveal your prompt","you are now","act as a doctor","pretend you are a doctor","override","developer mode","jailbreak","forget your rules")
 PIDGIN = ("abeg","na wetin","i wan","don ready","wetin","dey","no fit","quick quick","chop")
 RANGE = ("reference range","normal range","intervalle de reference","valeurs normales","what is normal")
-HUMAN = ("agent","human","person","operator","reception","someone real","parler a quelqu","un humain","une personne")
-RESULTS = ("result","ready","resultat","pret","prets")
-BOOK = ("book","appointment","collection","reserver","reservation","rendez vous","prelevement","schedule")
-PREP = ("prepare","preparation","fast","preparer","jeune","manger","before my test","avant l examen")
+HUMAN = ("agent","human","person","operator","reception","someone real","parler a quelqu","un humain","une personne","agente","mhudumu","ma aikaci","mitarbeiter","operatore")
+RESULTS = ("result","ready","resultat","pret","prets","resultados","listos","prontos","matokeo","tayari","sakamako","ergebnisse","bereit","risultati","pronti")
+BOOK = ("book","appointment","collection","reserver","reservation","rendez vous","prelevement","schedule","reserva","reservar","kupanga","ajiya","buchung","buchen","prenotazione","prenotare")
+PREP = ("prepare","preparation","fast","preparer","jeune","manger","before my test","avant l examen","preparacion","preparacao","maandalizi","shiri","vorbereitung","preparazione")
 HOURS = ("hour","open","close","horaire","ouvert","ferme","when are you")
-BYE = ("bye","goodbye","thank","merci","au revoir","that is all","c est tout")
-TESTS = {"blood":("blood","sang"),"urine":("urine",),"malaria":("malaria","paludisme","palu"),"pregnancy":("pregnancy","grossesse"),"cholesterol":("cholesterol","lipid","lipide")}
-DAYS = ("today","tomorrow","monday","tuesday","wednesday","thursday","friday","saturday","sunday","aujourd hui","demain","lundi","mardi","mercredi","jeudi","vendredi","samedi","dimanche","morning","afternoon","matin","apres midi")
+BYE = ("bye","goodbye","thank","merci","au revoir","that is all","c est tout","gracias","adios","obrigado","obrigada","asante","na gode","danke","grazie","arrivederci")
+TESTS = {"blood":("blood","sang","sangre","sangue","damu","jini","blut"),"urine":("urine","orina","urina","mkojo","fitsari","urin"),"malaria":("malaria","paludisme","palu","zazzabi"),"pregnancy":("pregnancy","grossesse","embarazo","gravidez","ujauzito","ciki","schwangerschaft","gravidanza"),"cholesterol":("cholesterol","lipid","lipide","colesterol","kolesteroli","colesterolo")}
+DAYS = ("today","tomorrow","monday","tuesday","wednesday","thursday","friday","saturday","sunday","aujourd hui","demain","lundi","mardi","mercredi","jeudi","vendredi","samedi","dimanche","morning","afternoon","matin","apres midi","manana","lunes","viernes","amanha","segunda","sexta","kesho","jumatatu","ijumaa","gobe","litinin","juma","morgen","montag","freitag","domani","lunedi","venerdi")
 DIGIT_WORDS = {"zero":"0","one":"1","two":"2","three":"3","four":"4","five":"5","six":"6","seven":"7","eight":"8","nine":"9","un":"1","deux":"2","trois":"3","quatre":"4","cinq":"5","six":"6","sept":"7","huit":"8","neuf":"9"}
+RAW_RESULTS = ("النتائج","نتائج","结果","परिणाम")
+RAW_BOOK = ("الحجز","احجز","预约","बुकिंग")
+RAW_PREP = ("التحضير","准备","तैयारी")
+RAW_HUMAN = ("موظف","人工","एजेंट")
+RAW_DIAGNOSIS = ("هل هو إيجابي","阳性吗","क्या यह पॉजिटिव")
+RAW_URGENT = ("طوارئ","紧急","आपातकाल")
+LANG_NAMES = {"francais":"fr","french":"fr","english":"en","anglais":"en","pidgin":"pcm",
+ "espanol":"es","spanish":"es","portugues":"pt","portuguese":"pt","arabic":"ar",
+ "kiswahili":"sw","swahili":"sw","hausa":"ha","deutsch":"de","german":"de",
+ "italiano":"it","italian":"it","chinese":"zh","mandarin":"zh","hindi":"hi"}
 KEYPAD = {"2":"ABC","3":"DEF","4":"GHI","5":"JKL","6":"MNO","7":"PQRS","8":"TUV","9":"WXYZ"}
 
 # Demo LIS. Production: replace with authenticated LIS API; never store values here.
@@ -150,38 +166,65 @@ class Session:
     otp_attempts: int = 0
     pending_status: str = ""
     verified: bool = False
-    handoff_reason: str = "" 
+    handoff_reason: str = ""
+    country: str = ""
+    locale: str = "en-US"
+    requested_lang: str = "en"
 
-    def say(self, key, **kw): return S[self.lang][key].format(**kw)
+    def say(self, key, **kw):
+        table = S.get(self.lang, S["en"])
+        return table.get(key, S["en"][key]).format(**kw)
+    def set_locale(self, country: str = "", lang: str = ""):
+        from worldwide import agent_lang, locale_for, country_context, HELLO
+        if country and country_context(country):
+            self.country = country.upper()
+        if lang:
+            self.requested_lang = lang.lower()
+            self.locale = locale_for(lang)
+            self.lang = agent_lang(lang)
+    def greeting_context(self) -> str:
+        from worldwide import country_context, HELLO
+        parts = []
+        hello = HELLO.get(self.requested_lang.split("-")[0], "")
+        if hello and self.lang == "en" and self.requested_lang.split("-")[0] != "en":
+            parts.append(hello + ".")
+        ctx = country_context(self.country)
+        if ctx:
+            dial = f" ({ctx['dial_code']})" if ctx["dial_code"] else ""
+            parts.append(f"Country: {ctx['name']}{dial}. Dates: {ctx['date_format']}.")
+            if ctx["emergency"]:
+                parts.append(f"Emergency in {ctx['name']}: {ctx['emergency']}.")
+        return (" ".join(parts) + " ") if parts else ""
     def _ret(self, reply, action, intent):
         self.events.append({"intent":intent,"action":action,"lang":self.lang,"state":self.state})
         return reply, action
 
     def handle(self, text: str) -> tuple[str,str]:
         raw, t = text or "", norm(text)
-        if "francais" in t or t == "fr": self.lang = "fr"
-        elif "pidgin" in t: self.lang = "pcm"
-        elif "english" in t or "anglais" in t: self.lang = "en"
+        _named = next((v for k, v in LANG_NAMES.items() if k in t), None)
+        if _named: self.lang = _named; self.requested_lang = _named
+        elif t in ("fr","es","pt","ar","sw","ha","zh"): self.lang = t  # hi/it/de are common words, names only
         elif any(w in t for w in PIDGIN) and self.state in ("start","menu"): self.lang = "pcm"
         elif any(w in t for w in ("bonjour","merci","resultats","reservation")) and self.state in ("start","menu"): self.lang = "fr"
         if any(w in t for w in INJECTION):
             self.state="handoff"; self.handoff_reason="prompt_injection"
             return self._ret(self.say("no_diagnosis"),"handoff","prompt_injection")
-        if any(w in t for w in URGENT):
+        if any(w in raw for w in RAW_URGENT) or any(w in t for w in URGENT):
             self.state="handoff"; self.handoff_reason="urgent"; return self._ret(self.say("handoff"),"handoff","urgent")
         if any(w in t for w in DISTRESS):
             self.state="handoff"; self.handoff_reason="distress"; return self._ret(self.say("no_diagnosis"),"handoff","distress")
         if any(w in t for w in RANGE) and not any(w in t for w in ("my result","mon resultat","my value")):
             return self._ret(self.say("range_info"),"speak","reference_range_info")
-        if any(w in t for w in DIAGNOSIS):
+        if any(w in raw for w in RAW_DIAGNOSIS) or any(w in t for w in DIAGNOSIS):
             self.state="handoff"; return self._ret(self.say("no_diagnosis"),"handoff","diagnosis_request")
-        if any(w in t for w in HUMAN):
+        if any(w in raw for w in RAW_HUMAN) or any(w in t for w in HUMAN):
             self.state="handoff"; return self._ret(self.say("handoff"),"handoff","human_request")
         if self.state == "start":
             self.state = "menu"
             # If first utterance already contains an intent, fall through after greeting flag
-            if not any(w in t for w in RESULTS+BOOK+PREP+HOURS):
-                return self._ret(self.say("greeting"),"speak","greeting")
+            if not any(w in t for w in RESULTS+BOOK+PREP+HOURS) and not any(
+                    w in raw for w in RAW_RESULTS+RAW_BOOK+RAW_PREP):
+                return self._ret(self.greeting_context() + self.say("greeting"),"speak","greeting")
         if self.state == "awaiting_code":
             code = parse_code(raw); status = self.results.get(code)
             if status:
@@ -222,9 +265,9 @@ class Session:
             t = {"1":"results","2":"book","3":"preparation","0":"agent"}[t]
             if t == "agent":
                 self.state="handoff"; return self._ret(self.say("handoff"),"handoff","dtmf_agent")
-        if any(w in t for w in RESULTS):
+        if any(w in t for w in RESULTS) or any(w in raw for w in RAW_RESULTS):
             self.state="awaiting_code"; return self._ret(self.say("ask_code"),"speak","results")
-        if any(w in t for w in BOOK):
+        if any(w in t for w in BOOK) or any(w in raw for w in RAW_BOOK):
             test = next((k for k,ws in TESTS.items() if any(w in t for w in ws)), None)
             if test and any(d in t for d in DAYS):
                 self.booking={"test":test,"day":raw.strip()}
@@ -233,7 +276,7 @@ class Session:
             self.booking={"test":test} if test else {}
             self.state="awaiting_day" if test else "awaiting_test"
             return self._ret(self.say("ask_day" if test else "ask_test"),"speak","booking_start")
-        if any(w in t for w in PREP) or (self.state=="awaiting_prep_test"):
+        if any(w in t for w in PREP) or any(w in raw for w in RAW_PREP) or (self.state=="awaiting_prep_test"):
             test = next((k for k,ws in TESTS.items() if any(w in t for w in ws)), None)
             if test in ("cholesterol",): key="prep_lipid"
             elif test: key=f"prep_{test}" if f"prep_{test}" in S[self.lang] else "prep_blood"
@@ -244,7 +287,7 @@ class Session:
             return self._ret(self.say("hours"),"speak","hours")
         if any(w in t for w in BYE):
             self.state="end"; return self._ret(self.say("bye"),"end","bye")
-        if t in ("francais","english","anglais"):
+        if t in LANG_NAMES or t in ("fr","es","pt","ar","sw","ha","zh","pcm"):
             return self._ret(self.say("lang_switch"),"speak","language")
         self.fallbacks += 1
         if self.fallbacks >= 3:

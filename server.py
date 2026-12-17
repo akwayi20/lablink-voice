@@ -19,8 +19,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 from xml.sax.saxutils import escape, quoteattr
 from lablink_core import Session, S
+from worldwide import COUNTRIES, LANGUAGES, FULL_AGENT_LANGS, country_context
 
-VERSION = "2.1.0"
+VERSION = "2.2.0"
 from lablink_platform import (METRICS, IdempotencyStore, InMemorySessionStore,
     RateLimiter, messaging_payload, redact, render_template)
 import time as _time
@@ -159,7 +160,141 @@ def ws_send(conn, payload: bytes, opcode: int = 1):
           b"\x7e" + struct.pack(">H", n) if n < 65536 else b"\x7f" + struct.pack(">Q", n))
     conn.sendall(hdr + payload)
 
-TEST_PAGE = '<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>LabLink Voice — Browser Test Call</title>\n<style>\n*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#0b2a4a;color:#10233b}\n.wrap{max-width:560px;margin:0 auto;padding:16px}\nheader{background:#fff;border-radius:16px;padding:18px;margin-bottom:12px}\nh1{margin:0;font-size:26px;color:#0b2a4a}.sub{color:#456;margin:6px 0 0}\n.badge{display:inline-block;background:#e6f4ea;color:#146c2e;border-radius:999px;padding:3px 10px;font-size:13px;font-weight:600}\n.card{background:#fff;border-radius:16px;padding:16px}\n#transcript{display:flex;flex-direction:column;gap:8px;min-height:220px;max-height:46vh;overflow-y:auto;padding:4px}\n.msg{padding:10px 12px;border-radius:14px;max-width:88%;line-height:1.4;white-space:pre-wrap}\n.agent{background:#eaf2fb;align-self:flex-start}.user{background:#0b6e4f;color:#fff;align-self:flex-end}\n.sys{background:#fff3cd;align-self:center;font-size:14px}\n.row{display:flex;gap:8px;margin-top:12px}\nbutton{border:0;border-radius:999px;padding:12px 16px;font-size:16px;cursor:pointer}\n#start{background:#0b6e4f;color:#fff;flex:1;font-weight:700}\n#mic{background:#eaf2fb;font-size:20px}\n#mic.listening{background:#c62828;color:#fff}\n.lang button{background:#eef2f7;padding:8px 14px}.lang button.on{background:#0b2a4a;color:#fff}\n.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}\n.chips button{background:#eef6ff;border:1px solid #bcd6f5;font-size:14px;padding:9px 12px}\ninput{flex:1;padding:12px;border:1px solid #cbd5e1;border-radius:999px;font-size:16px;min-width:0}\n#send{background:#0b2a4a;color:#fff}\n#status{color:#456;font-size:14px;margin-top:10px;min-height:20px}\nfooter{color:#dbeafe;font-size:13px;text-align:center;padding:14px}\n</style></head><body><div class="wrap">\n<header><h1>🧪 LabLink Voice</h1>\n<p class="sub">Browser test call — Cameroon &amp; US, no phone number needed.</p>\n<p><span class="badge">AI assistant</span> <span class="badge">Synthetic demo data only</span></p>\n<p class="sub">LabLink is an AI assistant for the laboratory. It never speaks result values or diagnoses. Demo codes: <b>LAB123</b> ready, <b>LAB456</b> pending, <b>LAB789</b> in analysis.</p>\n<div class="lang"><button id="enBtn" class="on">English</button> <button id="frBtn">Français</button></div>\n</header>\n<div class="card">\n<div id="transcript"></div>\n<div class="row"><button id="start">📞 Start call</button><button id="mic" title="Talk">🎙️</button></div>\n<div class="chips">\n<button data-send="results|LAB123">Results LAB123</button>\n<button data-send="results|LAB456">LAB456 pending</button>\n<button data-send="results|LAB789">LAB789 in analysis</button>\n<button data-send="francais" data-lang="fr">Français</button>\n<button data-send="book a blood test tomorrow morning">Book blood test</button>\n<button data-send="how do I prepare for a malaria test">Malaria test prep</button>\n<button data-send="is it positive?">Is it positive?</button>\n</div>\n<div class="row"><input id="text" placeholder="Type here if mic does not work…" autocomplete="off"><button id="send">Send</button></div>\n<div id="status">Tap Start call. First load can take up to a minute while the free server wakes.</div>\n</div>\n<footer>Test page only — not a real laboratory line. In an emergency, seek urgent care.</footer>\n</div>\n<script>\nconst sessionId = \'web-\' + Math.random().toString(36).slice(2) + Date.now().toString(36);\nlet lang = \'en-US\', started = false;\nconst T = document.getElementById(\'transcript\'), statusEl = document.getElementById(\'status\');\nfunction bubble(text, cls){ const d=document.createElement(\'div\'); d.className=\'msg \'+cls; d.textContent=text; T.appendChild(d); T.scrollTop=T.scrollHeight; }\nfunction setLang(l){ lang=l; document.getElementById(\'enBtn\').classList.toggle(\'on\',l===\'en-US\'); document.getElementById(\'frBtn\').classList.toggle(\'on\',l===\'fr-FR\'); }\ndocument.getElementById(\'enBtn\').onclick=()=>setLang(\'en-US\');\ndocument.getElementById(\'frBtn\').onclick=()=>setLang(\'fr-FR\');\nfunction speak(text, replyLang){\n  if(!(\'speechSynthesis\' in window)) return;\n  speechSynthesis.cancel();\n  const u=new SpeechSynthesisUtterance(text);\n  u.lang = replyLang===\'fr\' ? \'fr-FR\' : \'en-US\';\n  const v=speechSynthesis.getVoices().find(v=>v.lang && v.lang.toLowerCase().startsWith(u.lang.slice(0,2)));\n  if(v) u.voice=v;\n  speechSynthesis.speak(u);\n}\nasync function send(text){\n  bubble(text,\'user\'); statusEl.textContent=\'LabLink is replying…\';\n  for(let attempt=0; attempt<2; attempt++){\n    try{\n      const r=await fetch(\'/simulate\',{method:\'POST\',headers:{\'Content-Type\':\'application/json\'},body:JSON.stringify({session_id:sessionId,text:text})});\n      if(!r.ok) throw new Error(\'HTTP \'+r.status);\n      const d=await r.json();\n      bubble(d.reply,\'agent\'); speak(d.reply,d.lang);\n      if(d.lang===\'fr\') setLang(\'fr-FR\'); else if(d.lang===\'en\') setLang(\'en-US\');\n      statusEl.textContent = d.action===\'handoff\' ? \'Safety handoff triggered — on a phone call this connects you to a human.\' : \'Your turn — talk, tap a chip, or type.\';\n      return;\n    }catch(e){\n      if(attempt===0){ statusEl.textContent=\'Waking the free server, retrying…\'; await new Promise(r=>setTimeout(r,8000)); }\n      else { bubble(\'Connection problem. Please wait a minute and try again.\',\'sys\'); statusEl.textContent=\'Not connected.\'; }\n    }\n  }\n}\nasync function sendSeq(seq){ for(const t of seq.split(\'|\')) await send(t); }\ndocument.getElementById(\'start\').onclick=async()=>{\n  if(started){ bubble(\'Call already started — talk, tap a chip, or type.\',\'sys\'); return; }\n  started=true; await send(lang===\'fr-FR\' ? \'francais\' : \'hello\');\n};\ndocument.querySelectorAll(\'.chips button\').forEach(b=>b.onclick=async()=>{\n  if(b.dataset.lang===\'fr\') setLang(\'fr-FR\');\n  if(!started){ started=true; await send(\'hello\'); }\n  await sendSeq(b.dataset.send);\n});\nconst input=document.getElementById(\'text\');\nasync function sendTyped(){ const t=input.value.trim(); if(!t) return; input.value=\'\'; if(!started) started=true; await send(t); }\ndocument.getElementById(\'send\').onclick=sendTyped;\ninput.addEventListener(\'keydown\',e=>{ if(e.key===\'Enter\') sendTyped(); });\nconst SR = window.SpeechRecognition || window.webkitSpeechRecognition;\nconst mic=document.getElementById(\'mic\');\nif(!SR){ mic.disabled=true; mic.textContent=\'⌨️\'; statusEl.textContent=\'Voice input is not supported in this browser — please type, or use Chrome on Android. Tap Start call first.\'; }\nelse{\n  const rec=new SR(); rec.interimResults=false; rec.maxAlternatives=1;\n  rec.onresult=e=>{ const t=e.results[0][0].transcript; if(!started) started=true; send(t); };\n  rec.onend=()=>mic.classList.remove(\'listening\');\n  rec.onerror=e=>{ mic.classList.remove(\'listening\'); statusEl.textContent=\'Mic error (\'+e.error+\'). Allow microphone permission, or type instead.\'; };\n  mic.onclick=()=>{ rec.lang=lang; try{ rec.start(); mic.classList.add(\'listening\'); statusEl.textContent=\'Listening… speak now.\'; }catch(e){} };\n}\nif(\'speechSynthesis\' in window) speechSynthesis.getVoices();\n</script></body></html>\n'
+def render_test_page() -> str:
+    country_opts = "".join(
+        f'<option value="{c["iso2"]}">{escape(c["name"])} ({c["dial_code"] or c["iso2"]})</option>'
+        for c in COUNTRIES)
+    lang_opts = "".join(
+        f'<option value="{l["code"]}">{escape(l["name"])}'
+        f'{" — full agent" if l["full_agent"] else ""}</option>' for l in LANGUAGES)
+    full = ", ".join(x.upper() for x in FULL_AGENT_LANGS)
+    return f"""<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LabLink Voice — Worldwide Browser Test Call</title>
+<style>
+*{{box-sizing:border-box}}body{{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#0b2a4a;color:#10233b}}
+.wrap{{max-width:600px;margin:0 auto;padding:16px}}
+header{{background:#fff;border-radius:16px;padding:18px;margin-bottom:12px}}
+h1{{margin:0;font-size:26px;color:#0b2a4a}}.sub{{color:#456;margin:6px 0 0}}
+.badge{{display:inline-block;background:#e6f4ea;color:#146c2e;border-radius:999px;padding:3px 10px;font-size:13px;font-weight:600}}
+.card{{background:#fff;border-radius:16px;padding:16px}}
+#transcript{{display:flex;flex-direction:column;gap:8px;min-height:200px;max-height:44vh;overflow-y:auto;padding:4px}}
+.msg{{padding:10px 12px;border-radius:14px;max-width:88%;line-height:1.4;white-space:pre-wrap}}
+.agent{{background:#eaf2fb;align-self:flex-start}}.user{{background:#0b6e4f;color:#fff;align-self:flex-end}}
+.sys{{background:#fff3cd;align-self:center;font-size:14px}}
+.row{{display:flex;gap:8px;margin-top:12px}}
+button{{border:0;border-radius:999px;padding:12px 16px;font-size:16px;cursor:pointer}}
+#start{{background:#0b6e4f;color:#fff;flex:1;font-weight:700}}
+#mic{{background:#eaf2fb;font-size:20px}}#mic.listening{{background:#c62828;color:#fff}}
+.chips{{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}}
+.chips button{{background:#eef6ff;border:1px solid #bcd6f5;font-size:14px;padding:9px 12px}}
+input,select{{flex:1;padding:12px;border:1px solid #cbd5e1;border-radius:12px;font-size:16px;min-width:0;width:100%}}
+#send{{background:#0b2a4a;color:#fff}}
+#status{{color:#456;font-size:14px;margin-top:10px;min-height:20px}}
+label{{font-size:14px;font-weight:600;color:#0b2a4a;display:block;margin-top:10px}}
+footer{{color:#dbeafe;font-size:13px;text-align:center;padding:14px}}
+</style></head><body><div class="wrap">
+<header><h1>🌍 LabLink Voice</h1>
+<p class="sub">Worldwide browser test call — every country, no phone number needed.</p>
+<p><span class="badge">AI assistant</span> <span class="badge">Synthetic demo data only</span>
+<span class="badge">{len(COUNTRIES)} countries</span> <span class="badge">{len(LANGUAGES)} languages</span></p>
+<p class="sub">LabLink is an AI assistant for the laboratory. It never speaks result values or diagnoses.
+Demo codes: <b>LAB123</b> ready, <b>LAB456</b> pending, <b>LAB789</b> in analysis.</p>
+<p class="sub">Full agent replies: <b>{full}</b>. Other languages: speak/type in your language with
+browser speech, agent replies in English — architecture ready for more, no fake translation claims.</p>
+<label>Your country (search)</label>
+<input id="countrySearch" placeholder="Type to filter, e.g. Cameroon, Ghana, Brazil…">
+<select id="country">{country_opts}</select>
+<label>Your language (search)</label>
+<input id="langSearch" placeholder="Type to filter, e.g. Spanish, Arabic, Swahili…">
+<select id="language">{lang_opts}</select>
+</header>
+<div class="card">
+<div id="transcript"></div>
+<div class="row"><button id="start">📞 Start call</button><button id="mic" title="Talk">🎙️</button></div>
+<div class="chips">
+<button data-send="results|LAB123">Results LAB123</button>
+<button data-send="results|LAB456">LAB456 pending</button>
+<button data-send="results|LAB789">LAB789 in analysis</button>
+<button data-send="book a blood test tomorrow morning">Book blood test</button>
+<button data-send="how do I prepare for a malaria test">Malaria test prep</button>
+<button data-send="is it positive?">Is it positive?</button>
+</div>
+<div class="row"><input id="text" placeholder="Type here if mic does not work…" autocomplete="off"><button id="send">Send</button></div>
+<div id="status">Pick country + language, tap Start call. First load can take up to a minute while the free server wakes.</div>
+</div>
+<footer>Test page only — not a real laboratory line. In an emergency, call your local emergency number.</footer>
+</div>
+<script>
+const sessionId = 'web-' + Math.random().toString(36).slice(2) + Date.now().toString(36);
+let started = false, locale = 'en-US';
+const T = document.getElementById('transcript'), statusEl = document.getElementById('status');
+const countrySel = document.getElementById('country'), langSel = document.getElementById('language');
+countrySel.value = 'CM';
+function bubble(text, cls){{ const d=document.createElement('div'); d.className='msg '+cls; d.textContent=text; T.appendChild(d); T.scrollTop=T.scrollHeight; }}
+function filterSel(inputId, sel){{ const q=document.getElementById(inputId).value.toLowerCase();
+  for(const o of sel.options) o.hidden = q && !o.text.toLowerCase().includes(q); }}
+document.getElementById('countrySearch').oninput=()=>filterSel('countrySearch',countrySel);
+document.getElementById('langSearch').oninput=()=>filterSel('langSearch',langSel);
+const LOCALES = {{}};
+fetch('/api/worldwide').then(r=>r.json()).then(d=>{{ for(const l of d.languages) LOCALES[l.code]=l.locale; }}).catch(()=>{{}});
+function speak(text, replyLocale){{
+  if(!('speechSynthesis' in window)) return;
+  speechSynthesis.cancel();
+  const u=new SpeechSynthesisUtterance(text); u.lang = replyLocale || locale;
+  const v=speechSynthesis.getVoices().find(v=>v.lang && v.lang.toLowerCase().startsWith(u.lang.slice(0,2).toLowerCase()));
+  if(v) u.voice=v;
+  speechSynthesis.speak(u);
+}}
+async function send(text){{
+  bubble(text,'user'); statusEl.textContent='LabLink is replying…';
+  locale = LOCALES[langSel.value] || 'en-US';
+  for(let attempt=0; attempt<2; attempt++){{
+    try{{
+      const r=await fetch('/simulate',{{method:'POST',headers:{{'Content-Type':'application/json'}},
+        body:JSON.stringify({{session_id:sessionId,text:text,country:countrySel.value,lang:langSel.value}})}});
+      if(!r.ok) throw new Error('HTTP '+r.status);
+      const d=await r.json();
+      bubble(d.reply,'agent'); speak(d.reply,d.locale);
+      statusEl.textContent = d.action==='handoff' ? 'Safety handoff triggered — on a phone call this connects you to a human.'
+        : 'Your turn — talk, tap a chip, or type.';
+      return;
+    }}catch(e){{
+      if(attempt===0){{ statusEl.textContent='Waking the free server, retrying…'; await new Promise(r=>setTimeout(r,8000)); }}
+      else {{ bubble('Connection problem. Please wait a minute and try again.','sys'); statusEl.textContent='Not connected.'; }}
+    }}
+  }}
+}}
+async function sendSeq(seq){{ for(const t of seq.split('|')) await send(t); }}
+document.getElementById('start').onclick=async()=>{{
+  if(started){{ bubble('Call already started — talk, tap a chip, or type.','sys'); return; }}
+  started=true; await send('hello');
+}};
+document.querySelectorAll('.chips button').forEach(b=>b.onclick=async()=>{{
+  if(!started){{ started=true; await send('hello'); }}
+  await sendSeq(b.dataset.send);
+}});
+const input=document.getElementById('text');
+async function sendTyped(){{ const t=input.value.trim(); if(!t) return; input.value=''; if(!started) started=true; await send(t); }}
+document.getElementById('send').onclick=sendTyped;
+input.addEventListener('keydown',e=>{{ if(e.key==='Enter') sendTyped(); }});
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+const mic=document.getElementById('mic');
+if(!SR){{ mic.disabled=true; mic.textContent='⌨️'; statusEl.textContent='Voice input is not supported in this browser — please type, or use Chrome on Android. Tap Start call first.'; }}
+else{{
+  const rec=new SR(); rec.interimResults=false; rec.maxAlternatives=1;
+  rec.onresult=e=>{{ const t=e.results[0][0].transcript; if(!started) started=true; send(t); }};
+  rec.onend=()=>mic.classList.remove('listening');
+  rec.onerror=e=>{{ mic.classList.remove('listening'); statusEl.textContent='Mic error ('+e.error+'). Allow microphone permission, or type instead.'; }};
+  mic.onclick=()=>{{ rec.lang = LOCALES[langSel.value] || 'en-US'; try{{ rec.start(); mic.classList.add('listening'); statusEl.textContent='Listening… speak now.'; }}catch(e){{}} }};
+}}
+if('speechSynthesis' in window) speechSynthesis.getVoices();
+</script></body></html>
+"""
+
+
+TEST_PAGE = render_test_page()
 
 MCP_TOOLS = [
  {"name":"lab_result_status","description":"Status only (ready/pending/in_lab), never values. Requires reference code + verified session.","inputSchema":{"type":"object","properties":{"reference_code":{"type":"string"}},"required":["reference_code"]}},
@@ -195,7 +330,10 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/mcp/tools":
             self._send(200, json.dumps({"tools": MCP_TOOLS}).encode())
         elif path == "/test":
-            self._send(200, TEST_PAGE.encode(), "text/html; charset=utf-8")
+            self._send(200, render_test_page().encode(), "text/html; charset=utf-8")
+        elif path == "/api/worldwide":
+            self._send(200, json.dumps({"countries": COUNTRIES, "languages": LANGUAGES,
+                "full_agent_langs": list(FULL_AGENT_LANGS)}).encode())
         elif path == "/health":
             self._send(200, json.dumps({"status": "ok", "service": "lablink-voice", "version": VERSION}).encode())
         elif path == "/relay" and self.headers.get("Upgrade", "").lower() == "websocket":
@@ -231,10 +369,15 @@ class Handler(BaseHTTPRequestHandler):
             try: data = json.loads(body or b"{}")
             except Exception: data = {}
             s = get_session(str(data.get("session_id", "demo")))
+            s.set_locale(str(data.get("country", "")), str(data.get("lang", "")))
             t0=_time.time(); reply, action = s.handle(str(data.get("text", "")))
             METRICS.record("turn", latency_ms=(_time.time()-t0)*1000, lang=s.lang, outcome=action)
+            ctx = country_context(s.country)
             self._send(200, json.dumps({"reply": reply, "action": action, "lang": s.lang,
-                                        "state": s.state, "booking": s.booking}).encode())
+                "locale": s.locale, "requested_lang": s.requested_lang,
+                "full_agent": s.requested_lang.split("-")[0] in FULL_AGENT_LANGS,
+                "country": s.country, "emergency": ctx.get("emergency", ""),
+                "state": s.state, "booking": s.booking}).encode())
             return
         params = parse_qs(body.decode(errors="ignore"))
         host = os.getenv("PUBLIC_HOST") or self.headers.get("Host", "localhost")

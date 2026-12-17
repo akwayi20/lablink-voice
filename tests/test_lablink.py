@@ -101,3 +101,28 @@ class TestPage(unittest.TestCase):
         assert "Start call" in page and "/simulate" in page
         assert "LAB123" in page and "AI assistant" in page
         assert "SpeechRecognition" in page and "speechSynthesis" in page
+
+class Worldwide(unittest.TestCase):
+    def test_country_registry(self):
+        from worldwide import COUNTRIES, COUNTRY_BY_ISO
+        assert len(COUNTRIES) >= 240
+        assert COUNTRY_BY_ISO["CM"]["dial_code"] == "+237"
+        assert COUNTRY_BY_ISO["US"]["emergency"] == "911"
+    def test_language_registry(self):
+        from worldwide import LANGUAGES, FULL_AGENT_LANGS
+        assert len(LANGUAGES) >= 50
+        assert len(FULL_AGENT_LANGS) == 12
+    def test_localized_ready_es_ar_sw(self):
+        for lang, frag in [("es","listos para recoger"),("ar","جاهزة للاستلام"),("sw","tayari kuchukuliwa")]:
+            s=Session(); s.set_locale("US", lang); s.handle("hello"); s.handle("results")
+            assert frag in s.handle("LAB123")[0], lang
+    def test_fallback_language_english_agent(self):
+        s=Session(); s.set_locale("NG", "yo")
+        r,_=s.handle("hello"); assert "Bawo ni" in r and "AI assistant" in r
+        s.handle("results"); assert "ready for collection" in s.handle("LAB123")[0]
+    def test_country_context_greeting(self):
+        s=Session(); s.set_locale("US", "en")
+        r,_=s.handle("hello"); assert "United States" in r and "911" in r
+    def test_worldwide_page_pickers(self):
+        page = server.render_test_page()
+        assert "Cameroon" in page and "Kiswahili" in page and "full agent" in page
