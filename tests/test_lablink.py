@@ -93,3 +93,11 @@ class Relay(unittest.TestCase):
         assert server.valid_twilio_signature("https://x/voice",{},"")
 
 if __name__=="__main__": unittest.main(verbosity=2)
+
+
+class TestPage(unittest.TestCase):
+    def test_browser_test_page(self):
+        page = server.TEST_PAGE
+        assert "Start call" in page and "/simulate" in page
+        assert "LAB123" in page and "AI assistant" in page
+        assert "SpeechRecognition" in page and "speechSynthesis" in page
