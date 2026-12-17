@@ -73,3 +73,19 @@ Discord: akwayi20
 - **Text-first:** test logic and prompts in text before placing calls — `/simulate` endpoint, 43 unit tests, 12 evals already do this locally at $0.
 - **Smaller model while iterating:** if/when an LLM layer is added behind the deterministic core, iterate on a smaller/cheaper model and reserve larger models for final evaluation.
 - **Costs not covered:** LLM and speech-provider costs are **not** covered by Twilio credit. Set spending limits/alerts with those providers before any live test; no spending without explicit approval of exact price.
+
+## v2.4 — Client booking + privacy + Google Calendar
+
+Booking form on `/test`: name, phone (dial code prefilled from country),
+test picker (100 catalog tests), date/time, lab or home collection,
+explicit consent (EN/FR). Personal details encrypted at rest
+(`LABLINK_PII_KEY`); without a key, demo mode: memory only, 24h expiry,
+"do not enter real patient details" banner. Masked admin list, delete-my-
+booking by reference + verification code, retention auto-purge, audit log
+without PII. Every booking returns a reference, confirmation/reminder
+message templates, .ics download and Add-to-Google-Calendar link with no
+patient PII; automatic Google Calendar event creation when the lab
+configures it. See `PRIVACY.md` and `GOOGLE-CALENDAR.md`.
+API: `POST /api/bookings`, `POST /api/bookings/delete`,
+`GET /api/bookings/<ref>.ics`, `GET /api/bookings` (admin key, masked),
+`GET /api/booking-config`.

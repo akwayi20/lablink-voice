@@ -153,6 +153,13 @@ def parse_code(text: str) -> str:
             if digits == keyed: return code
     return compact
 
+PRIVACY_NOTE = {
+ "fr": " Pour votre confidentialité, saisissez nom, téléphone et adresse uniquement dans le formulaire de réservation sécurisé, ne les dites jamais à voix haute.",
+ "es": " Por privacidad, ingrese nombre, teléfono y dirección solo en el formulario seguro, nunca en voz alta.",
+}
+PRIVACY_NOTE_EN = " For privacy, enter your name, phone and address only in the secure booking form, never speak them aloud."
+def _privacy_note(lang): return PRIVACY_NOTE.get(lang, PRIVACY_NOTE_EN)
+
 @dataclass
 class Session:
     lang: str = "en"
@@ -264,7 +271,7 @@ class Session:
                 self.booking["day"]=raw.strip()
                 ref = "BK" + hashlib.sha256((self.booking.get("test","")+t).encode()).hexdigest()[:6].upper()
                 self.booking["ref"]=ref; self.state="menu"
-                return self._ret(self.say("booked",test=self.booking["test"],day=self.booking["day"],ref=ref),"speak","booked")
+                return self._ret(self.say("booked",test=self.booking["test"],day=self.booking["day"],ref=ref)+_privacy_note(self.lang),"speak","booked")
             return self._ret(self.say("ask_day"),"speak","booking_day_reprompt")
         if t in ("1","2","3","0") and self.state in ("menu","start"):
             t = {"1":"results","2":"book","3":"preparation","0":"agent"}[t]
@@ -300,14 +307,14 @@ class Session:
                 if any(d in t for d in DAYS):
                     self.booking={"test":_name,"day":raw.strip()}
                     ref="BK"+hashlib.sha256((_name+t).encode()).hexdigest()[:6].upper(); self.booking["ref"]=ref
-                    return self._ret(self.say("booked",test=_name,day=raw.strip(),ref=ref),"speak","booked_catalog")
+                    return self._ret(self.say("booked",test=_name,day=raw.strip(),ref=ref)+_privacy_note(self.lang),"speak","booked_catalog")
                 self.booking={"test":_name}; self.state="awaiting_day"
                 return self._ret(self.say("ask_day"),"speak","booking_catalog")
             test = next((k for k,ws in TESTS.items() if any(w in t for w in ws)), None)
             if test and any(d in t for d in DAYS):
                 self.booking={"test":test,"day":raw.strip()}
                 ref="BK"+hashlib.sha256((test+t).encode()).hexdigest()[:6].upper(); self.booking["ref"]=ref
-                return self._ret(self.say("booked",test=test,day=raw.strip(),ref=ref),"speak","booked")
+                return self._ret(self.say("booked",test=test,day=raw.strip(),ref=ref)+_privacy_note(self.lang),"speak","booked")
             self.booking={"test":test} if test else {}
             self.state="awaiting_day" if test else "awaiting_test"
             return self._ret(self.say("ask_day" if test else "ask_test"),"speak","booking_start")

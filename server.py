@@ -20,8 +20,9 @@ from urllib.parse import parse_qs, urlparse
 from xml.sax.saxutils import escape, quoteattr
 from lablink_core import Session, S
 from worldwide import COUNTRIES, LANGUAGES, FULL_AGENT_LANGS, country_context
+import booking as booking_mod
 
-VERSION = "2.3.0"
+VERSION = "2.4.0"
 from lablink_platform import (METRICS, IdempotencyStore, InMemorySessionStore,
     RateLimiter, messaging_payload, redact, render_template)
 import time as _time
@@ -168,6 +169,16 @@ def render_test_page() -> str:
         f'<option value="{l["code"]}">{escape(l["name"])}'
         f'{" — full agent" if l["full_agent"] else ""}</option>' for l in LANGUAGES)
     full = ", ".join(x.upper() for x in FULL_AGENT_LANGS)
+    from catalog import TESTS as _TESTS
+    test_opts = "".join(f'<option value="{t["id"]}">{escape(t["name_en"])} / {escape(t["name_fr"])}</option>'
+                        for t in _TESTS)
+    dial_map = json.dumps({c["iso2"]: c["dial_code"] for c in COUNTRIES})
+    cfg = booking_mod.booking_config()
+    demo_banner = ('<p class="sys" style="padding:10px;border-radius:12px"><b>Demo mode:</b> '
+                   'bookings are held in memory only and auto-expire in 24 hours. '
+                   'Do not enter real patient details. / Mode démo : ne saisissez pas de vraies données patient.</p>'
+                   if cfg["demo_mode"] else
+                   '<p class="sub">Personal details are encrypted and used only for this booking.</p>')
     return f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -228,6 +239,39 @@ browser speech, agent replies in English — architecture ready for more, no fak
 </div>
 <div class="row"><input id="text" placeholder="Type here if mic does not work…" autocomplete="off"><button id="send">Send</button></div>
 <div id="status">Pick country + language, tap Start call. First load can take up to a minute while the free server wakes.</div>
+</div>
+
+<div class="card" style="margin-top:12px" id="bookingCard">
+<h2 style="margin:0;color:#0b2a4a">📅 Book a lab test / Réserver un examen</h2>
+{demo_banner}
+<p class="sub"><b>Privacy:</b> we collect only your name, phone, test, date/time and address
+(home collection only). No diagnosis, no result values. Details are encrypted, never sold or
+shared, auto-deleted after the retention period, and you can delete your booking anytime with
+your reference + verification code. Calendar events contain no name, phone or address.</p>
+<p class="sub"><b>Confidentialité :</b> nous ne collectons que nom, téléphone, examen, date/heure
+et adresse (domicile uniquement). Aucun diagnostic, aucun résultat. Données chiffrées, jamais
+vendues ni partagées, suppression automatique et suppression par vous à tout moment.</p>
+<label>Full name / Nom complet *</label><input id="bkName" autocomplete="name" placeholder="e.g. Test Client">
+<label>Phone (international) / Téléphone *</label><input id="bkPhone" autocomplete="tel" placeholder="+2376XXXXXXXX">
+<label>Email (optional)</label><input id="bkEmail" autocomplete="email" placeholder="optional">
+<label>Test / Examen *</label><select id="bkTest">{test_opts}</select>
+<label>Date &amp; time / Date et heure *</label><input id="bkWhen" type="datetime-local">
+<label>Collection place / Lieu</label>
+<select id="bkPlace"><option value="lab">At the laboratory / Au laboratoire</option>
+<option value="home">Home collection / Prélèvement à domicile</option></select>
+<label id="bkAddrLabel">Laboratory address / Adresse du laboratoire</label>
+<input id="bkAddress" placeholder="Lab address (or your home address for home collection)">
+<label style="font-weight:400"><input type="checkbox" id="bkConsent" style="width:auto;flex:none">
+I consent to LabLink storing these details only to manage this booking, sending a confirmation/
+reminder, and auto-deleting them after the retention period. I can delete them anytime.
+ / Je consens au stockage de ces données uniquement pour cette réservation.</label>
+<div class="row"><button id="bkSubmit" style="background:#0b6e4f;color:#fff;flex:1;font-weight:700">Book / Réserver</button></div>
+<div id="bkResult" style="margin-top:12px"></div>
+<hr>
+<label>Delete my booking / Supprimer ma réservation</label>
+<div class="row"><input id="delRef" placeholder="Reference LL-XXXXXX"><input id="delCode" placeholder="6-digit code"></div>
+<div class="row"><button id="delSubmit" style="background:#c62828;color:#fff;flex:1">Delete my details</button></div>
+<div id="delResult" style="margin-top:8px"></div>
 </div>
 <footer>Test page only — not a real laboratory line. In an emergency, call your local emergency number.</footer>
 </div>
@@ -295,6 +339,52 @@ else{{
   mic.onclick=()=>{{ rec.lang = LOCALES[langSel.value] || 'en-US'; try{{ rec.start(); mic.classList.add('listening'); statusEl.textContent='Listening… speak now.'; }}catch(e){{}} }};
 }}
 if('speechSynthesis' in window) speechSynthesis.getVoices();
+const DIAL = {dial_map};
+function syncPhone(){{ const d=DIAL[countrySel.value]||''; const p=document.getElementById('bkPhone');
+  if(d && (!p.value || /^[+][0-9]{{1,4}}$/.test(p.value))) p.value=d; }}
+countrySel.addEventListener('change', syncPhone); syncPhone();
+document.getElementById('bkPlace').onchange=e=>{{
+  document.getElementById('bkAddrLabel').textContent = e.target.value==='home'
+    ? 'Your home address (required) / Votre adresse (requise)'
+    : 'Laboratory address / Adresse du laboratoire'; }};
+document.getElementById('bkSubmit').onclick=async()=>{{
+  const out=document.getElementById('bkResult');
+  const payload={{full_name:document.getElementById('bkName').value.trim(),
+    phone:document.getElementById('bkPhone').value.trim(),
+    email:document.getElementById('bkEmail').value.trim(),
+    test_id:document.getElementById('bkTest').value,
+    datetime:document.getElementById('bkWhen').value,
+    location_type:document.getElementById('bkPlace').value,
+    address:document.getElementById('bkAddress').value.trim(),
+    lab_address:document.getElementById('bkPlace').value==='lab'
+      ? document.getElementById('bkAddress').value.trim() : '',
+    country:countrySel.value,
+    consent:document.getElementById('bkConsent').checked}};
+  out.textContent='Booking…';
+  try{{
+    const r=await fetch('/api/bookings',{{method:'POST',headers:{{'Content-Type':'application/json'}},
+      body:JSON.stringify(payload)}});
+    const d=await r.json();
+    if(!r.ok){{ out.textContent='⚠️ '+(d.error||('HTTP '+r.status)); return; }}
+    out.innerHTML='<div class="msg agent" style="max-width:100%">✅ <b>Booked.</b> Reference <b>'
+      +d.ref+'</b><br>Verification code (keep private, needed to delete): <b>'+d.verification_code
+      +'</b><br>'+d.confirmation_message+'<br><br>'
+      +'<a href="'+d.ics_url+'">⬇️ Download calendar file (.ics)</a> &nbsp; '
+      +'<a href="'+d.google_calendar_url+'" target="_blank" rel="noopener">📅 Add to Google Calendar</a>'
+      +'<br><small>Calendar event contains no name, phone or address.</small></div>';
+    document.getElementById('delRef').value=d.ref;
+  }}catch(e){{ out.textContent='⚠️ Connection problem, please retry.'; }}
+}};
+document.getElementById('delSubmit').onclick=async()=>{{
+  const out=document.getElementById('delResult');
+  const r=await fetch('/api/bookings/delete',{{method:'POST',headers:{{'Content-Type':'application/json'}},
+    body:JSON.stringify({{ref:document.getElementById('delRef').value.trim(),
+      code:document.getElementById('delCode').value.trim()}})}});
+  const d=await r.json();
+  out.textContent = d.deleted ? '✅ Your booking and personal details have been deleted.'
+    : '⚠️ '+(d.error||'Delete failed.');
+}};
+
 </script></body></html>
 """
 
@@ -343,6 +433,28 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/worldwide":
             self._send(200, json.dumps({"countries": COUNTRIES, "languages": LANGUAGES,
                 "full_agent_langs": list(FULL_AGENT_LANGS)}).encode())
+        elif path == "/api/booking-config":
+            self._send(200, json.dumps(booking_mod.booking_config()).encode())
+        elif path == "/api/bookings":
+            admin = os.getenv("LABLINK_ADMIN_KEY") or os.getenv("LABLINK_DEMO_KEY")
+            given = self.headers.get("X-Admin-Key") or self.headers.get("X-Demo-Key")
+            if not admin or given != admin:
+                self._send(403, b'{"error":"forbidden: admin key required"}')
+            else:
+                self._send(200, json.dumps({"bookings": booking_mod.STORE.admin_list(),
+                    "note": "masked view only; full PII is never listed"}).encode())
+        elif path.startswith("/api/bookings/") and path.endswith(".ics"):
+            ref = path[len("/api/bookings/"):-4]
+            rec = booking_mod.STORE.get(ref)
+            if not rec:
+                self._send(404, b'{"error":"booking not found or expired"}')
+            else:
+                self.send_response(200)
+                self.send_header("Content-Type", "text/calendar; charset=utf-8")
+                self.send_header("Content-Disposition", f'attachment; filename="lablink-{ref}.ics"')
+                body = booking_mod.make_ics(rec).encode()
+                self.send_header("Content-Length", str(len(body))); self.end_headers()
+                self.wfile.write(body)
         elif path == "/health":
             self._send(200, json.dumps({"status": "ok", "service": "lablink-voice", "version": VERSION}).encode())
         elif path == "/relay" and self.headers.get("Upgrade", "").lower() == "websocket":
@@ -369,6 +481,29 @@ class Handler(BaseHTTPRequestHandler):
             try: data = json.loads(body or b"{}")
             except Exception: data = {}
             self._send(200, json.dumps(mcp_call(data.get("tool",""), data.get("arguments") or {})).encode())
+            return
+        if path == "/api/bookings":
+            if not RATE.allow(self.headers.get("X-Caller-Id","booking")):
+                self._send(429, b'{"error":"rate limited"}'); return
+            try: data = json.loads(body or b"{}")
+            except Exception: data = {}
+            try:
+                result = booking_mod.STORE.create(data)
+            except ValueError as e:
+                self._send(400, json.dumps({"error": str(e)}).encode()); return
+            rec = booking_mod.STORE.get(result["ref"])
+            if rec is not None:
+                rec["calendar_status"] = booking_mod.create_google_event(rec)
+                result["calendar_status"] = rec["calendar_status"]
+            METRICS.record("booking", outcome="created")
+            self._send(201, json.dumps(result).encode()); return
+        if path == "/api/bookings/delete":
+            try: data = json.loads(body or b"{}")
+            except Exception: data = {}
+            ok = booking_mod.STORE.delete(str(data.get("ref","")), str(data.get("code","")))
+            self._send(200 if ok else 403, json.dumps(
+                {"deleted": ok} if ok else
+                {"deleted": False, "error": "reference or verification code incorrect"}).encode())
             return
         if path == "/simulate":
             if os.getenv("LABLINK_DEMO_KEY") and self.headers.get("X-Demo-Key") != os.getenv("LABLINK_DEMO_KEY"):
