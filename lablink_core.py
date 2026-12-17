@@ -142,9 +142,22 @@ def parse_code(text: str) -> str:
     t = norm(text)
     for w,d in DIGIT_WORDS.items():
         t = re.sub(rf"\b{w}\b", d, t)
-    compact = t.replace(" ","").upper()
-    m = re.search(r"[A-Z]{2,4}\d{2,6}", compact)
+    tokens = t.upper().split()
+    # Whole-token code, e.g. "my code is LAB123" (never grab letters from
+    # neighbouring words: "code LAB123" must not become ELAB123).
+    for tok in tokens:
+        if re.fullmatch(r"[A-Z]{2,4}\d{2,6}", tok):
+            return tok
+    # Spaced letters/digits, e.g. "L A B 1 2 3" or "LAB 123".
+    joined = "".join(tokens)
+    m = re.search(r"LAB\d{2,6}", joined)
     if m: return m.group(0)
+    for a, b in zip(tokens, tokens[1:]):
+        if re.fullmatch(r"[A-Z]{2,4}", a) and re.fullmatch(r"\d{2,6}", b):
+            return a + b
+    compact = joined
+    m = re.search(r"[A-Z]{2,4}\d{2,6}", compact)
+    if m and len(tokens) <= 2: return m.group(0)
     digits = re.sub(r"\D","",compact)
     # DTMF: LAB123 keyed as 522123 (L=5,A=2,B=2)
     if len(digits) >= 5:

@@ -235,7 +235,7 @@ def find_test(text: str):
     for test in TESTS:
         for alias in [test["name_en"], test["name_fr"]] + test["aliases"]:
             a = _norm(alias)
-            if len(a) >= 3 and f" {a} " in t or (len(a) >= 4 and a in t):
+            if (len(a) >= 2 and f" {a} " in t) or (len(a) >= 4 and a in t):
                 if len(a) > best_len:
                     best, best_len = test, len(a)
     if best:
