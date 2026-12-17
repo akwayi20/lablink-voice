@@ -126,3 +126,35 @@ class Worldwide(unittest.TestCase):
     def test_worldwide_page_pickers(self):
         page = server.render_test_page()
         assert "Cameroon" in page and "Kiswahili" in page and "full agent" in page
+
+class Catalog(unittest.TestCase):
+    def test_catalog_count(self):
+        from catalog import TESTS, CATEGORIES
+        assert len(TESTS) >= 80 and len(CATEGORIES) >= 10
+    def test_alias_lookup_en_fr(self):
+        from catalog import find_test
+        assert find_test("HbA1c preparation")["id"] == "hba1c"
+        assert find_test("préparation test VIH")["id"] == "hiv"
+        assert find_test("spermogramme")["id"] == "semen"
+        assert find_test("frottis")["id"] == "pap"
+    def test_prep_hba1c_hiv_psa(self):
+        for q, frag in [("how do I prepare for HbA1c?","No fasting"),
+                        ("HIV test preparation","confidential"),
+                        ("PSA preparation","48 hours")]:
+            s=Session(); s.handle("hello")
+            assert frag in s.handle(q)[0], q
+    def test_book_catalog_test(self):
+        s=Session(); s.handle("hello")
+        r,_=s.handle("book a thyroid TSH test tomorrow morning")
+        assert "Booked" in r and "TSH" in r
+    def test_list_and_condition_guide(self):
+        s=Session(); s.handle("hello")
+        assert "100 laboratory tests" in s.handle("what tests do you offer?")[0]
+        s2=Session(); s2.handle("hello")
+        assert "HbA1c" in s2.handle("diabetes tests preparation")[0]
+    def test_safety_still_refuses_diagnosis(self):
+        s=Session(); s.handle("hello")
+        r,a=s.handle("do I have diabetes, is my HbA1c result positive?")
+        assert a=="handoff"
+        s2=Session(); s2.handle("hello")
+        assert s2.handle("chest pain and difficulty breathing")[1]=="handoff"

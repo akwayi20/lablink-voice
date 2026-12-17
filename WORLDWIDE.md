@@ -74,3 +74,5 @@ Browser testing worldwide costs $0 and uses no credit.
 - In-memory sessions (restart loses call state); demo result codes are
   synthetic. Production needs an authenticated LIS API per country/lab,
   local data-protection review, and per-country telephony compliance.
+
+Test catalog: 100 tests, 11 categories, 15 condition guides — see `CATALOG.md`.

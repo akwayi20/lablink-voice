@@ -21,7 +21,7 @@ from xml.sax.saxutils import escape, quoteattr
 from lablink_core import Session, S
 from worldwide import COUNTRIES, LANGUAGES, FULL_AGENT_LANGS, country_context
 
-VERSION = "2.2.0"
+VERSION = "2.3.0"
 from lablink_platform import (METRICS, IdempotencyStore, InMemorySessionStore,
     RateLimiter, messaging_payload, redact, render_template)
 import time as _time
@@ -200,7 +200,7 @@ footer{{color:#dbeafe;font-size:13px;text-align:center;padding:14px}}
 <p><span class="badge">AI assistant</span> <span class="badge">Synthetic demo data only</span>
 <span class="badge">{len(COUNTRIES)} countries</span> <span class="badge">{len(LANGUAGES)} languages</span></p>
 <p class="sub">LabLink is an AI assistant for the laboratory. It never speaks result values or diagnoses.
-Demo codes: <b>LAB123</b> ready, <b>LAB456</b> pending, <b>LAB789</b> in analysis.</p>
+100 lab tests — ask preparation for any test (HbA1c, HIV, PSA, malaria…). Demo codes: <b>LAB123</b> ready, <b>LAB456</b> pending, <b>LAB789</b> in analysis.</p>
 <p class="sub">Full agent replies: <b>{full}</b>. Other languages: speak/type in your language with
 browser speech, agent replies in English — architecture ready for more, no fake translation claims.</p>
 <label>Your country (search)</label>
@@ -220,6 +220,11 @@ browser speech, agent replies in English — architecture ready for more, no fak
 <button data-send="book a blood test tomorrow morning">Book blood test</button>
 <button data-send="how do I prepare for a malaria test">Malaria test prep</button>
 <button data-send="is it positive?">Is it positive?</button>
+<button data-send="how do I prepare for HbA1c?">HbA1c prep</button>
+<button data-send="HIV test preparation">HIV prep</button>
+<button data-send="PSA preparation">PSA prep</button>
+<button data-send="what tests do you offer?">List all tests</button>
+<button data-send="diabetes tests preparation">Diabetes guide</button>
 </div>
 <div class="row"><input id="text" placeholder="Type here if mic does not work…" autocomplete="off"><button id="send">Send</button></div>
 <div id="status">Pick country + language, tap Start call. First load can take up to a minute while the free server wakes.</div>
@@ -331,6 +336,10 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, json.dumps({"tools": MCP_TOOLS}).encode())
         elif path == "/test":
             self._send(200, render_test_page().encode(), "text/html; charset=utf-8")
+        elif path == "/api/catalog":
+            from catalog import TESTS as _CAT, CATEGORIES as _CATS, CONDITIONS as _CONDS
+            self._send(200, json.dumps({"tests": _CAT, "categories": _CATS,
+                "conditions": list(_CONDS)}).encode())
         elif path == "/api/worldwide":
             self._send(200, json.dumps({"countries": COUNTRIES, "languages": LANGUAGES,
                 "full_agent_langs": list(FULL_AGENT_LANGS)}).encode())

@@ -26,7 +26,7 @@ minimal RFC6455 WebSocket server, so it deploys anywhere in seconds.
 ## Run
 ```bash
 python3 server.py            # PORT=8080 default; GET /health
-python3 -m unittest discover -s tests -v   # 50 tests
+python3 -m unittest discover -s tests -v   # 56 tests
 python3 evals/run_evals.py                  # 12 regression evals
 python3 load_test.py http://localhost:8080 20  # 20 concurrent simulated calls
 curl -X POST localhost:8080/simulate -H 'Content-Type: application/json' \

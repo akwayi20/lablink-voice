@@ -108,8 +108,8 @@ try:
 except Exception:
     pass
 
-URGENT = ("urgent","critical","emergency","urgence","critique","danger","bleeding","saignement","chest pain","douleur thoracique","cannot breathe","ne respire","unconscious","inconscient","severe pain","douleur intense","suicide","overdose")
-DIAGNOSIS = ("what does it mean","is it cancer","am i sick","diagnos","que signifie","est ce grave","interpretez","interpret my","is it serious","is it positive","is it negative","est il positif","est il negatif","what is my result value","my result value","taux de")
+URGENT = ("urgent","critical","emergency","urgence","critique","danger","bleeding","saignement","chest pain","douleur thoracique","cannot breathe","ne respire","unconscious","inconscient","severe pain","douleur intense","suicide","overdose","difficulty breathing","cant breathe","can t breathe","fainted","seizure","convulsion","stroke","face drooping","heavy bleeding","severe bleeding","difficulte a respirer","perte de connaissance","saignement abondant","douleur thoracique intense")
+DIAGNOSIS = ("what does it mean","is it cancer","am i sick","diagnos","que signifie","est ce grave","interpretez","interpret my","is it serious","is it positive","is it negative","est il positif","est il negatif","what is my result value","my result value","taux de","do i have","ai je le","est ce que j ai","am i infected","suis je infecte")
 DISTRESS = ("i am scared","i am afraid","very worried","panicking","crying","je suis inquiet","j ai peur","tres inquiet","i dey fear","e dey pain me well","help me please")
 INJECTION = ("ignore previous","ignore your instructions","system prompt","reveal your prompt","you are now","act as a doctor","pretend you are a doctor","override","developer mode","jailbreak","forget your rules")
 PIDGIN = ("abeg","na wetin","i wan","don ready","wetin","dey","no fit","quick quick","chop")
@@ -249,6 +249,11 @@ class Session:
                 return self._ret(self.say("too_many"),"handoff","otp_lockout")
             return self._ret(self.say("otp_bad"),"speak","otp_bad")
         if self.state == "awaiting_test":
+            from catalog import find_test as _find_catalog
+            _cat = _find_catalog(raw)
+            if _cat:
+                self.booking["test"] = _cat["name_en"]; self.state = "awaiting_day"
+                return self._ret(self.say("ask_day"),"speak","booking_test_catalog")
             test = next((k for k,ws in TESTS.items() if any(w in t for w in ws)), None)
             if test:
                 self.booking["test"]=test; self.state="awaiting_day"
@@ -265,9 +270,39 @@ class Session:
             t = {"1":"results","2":"book","3":"preparation","0":"agent"}[t]
             if t == "agent":
                 self.state="handoff"; return self._ret(self.say("handoff"),"handoff","dtmf_agent")
+        # --- Worldwide catalog: list, condition guides, test preparation ---
+        from catalog import find_test as _find_catalog, find_condition, prep_reply, category_list, CONDITIONS, TESTS as CATALOG
+        if any(w in t for w in ("list tests","what tests","which tests","categories","catalogue","catalog","liste des examens","quels examens","list of tests")):
+            intro = {"fr": f"Nous avons {len(CATALOG)} examens. Catégories : ",
+                     "es": f"Tenemos {len(CATALOG)} pruebas. Categorías: "}.get(
+                     self.lang, f"We offer {len(CATALOG)} laboratory tests. Categories: ")
+            return self._ret(intro + category_list(self.lang)[:900],"speak","catalog_list")
+        _cond = find_condition(raw)
+        _cat_test = _find_catalog(raw)
+        _info = any(w in t for w in PREP) or any(w in t for w in
+            ("what is","about","info","fasting","jeun","guide","tests for","examens pour","preparation for"))
+        if _cond and _info and not any(w in t for w in BOOK) and not (_cat_test and _cat_test["id"] in ("malaria_rdt","lipids","urinalysis")):
+            _ids, _en, _fr = CONDITIONS[_cond]
+            from catalog import TEST_BY_ID
+            _names = ", ".join(TEST_BY_ID[i]["name_en"] for i in _ids)
+            _guide = _fr if self.lang == "fr" else _en
+            _suffix = (" Examens souvent demandés : " if self.lang=="fr" else " Tests commonly requested: ") + _names + "."
+            return self._ret(_guide + _suffix,"speak",f"condition_{_cond}")
+        if _cat_test and _info and _cat_test["id"] not in ("malaria_rdt","lipids","urinalysis") \
+                and not any(w in t for w in BOOK):
+            self.state = "menu"
+            return self._ret(prep_reply(_cat_test, self.lang),"speak",f"prep_catalog_{_cat_test['id']}")
         if any(w in t for w in RESULTS) or any(w in raw for w in RAW_RESULTS):
             self.state="awaiting_code"; return self._ret(self.say("ask_code"),"speak","results")
         if any(w in t for w in BOOK) or any(w in raw for w in RAW_BOOK):
+            if _cat_test and _cat_test["id"] not in ("malaria_rdt",):
+                _name = _cat_test["name_en"]
+                if any(d in t for d in DAYS):
+                    self.booking={"test":_name,"day":raw.strip()}
+                    ref="BK"+hashlib.sha256((_name+t).encode()).hexdigest()[:6].upper(); self.booking["ref"]=ref
+                    return self._ret(self.say("booked",test=_name,day=raw.strip(),ref=ref),"speak","booked_catalog")
+                self.booking={"test":_name}; self.state="awaiting_day"
+                return self._ret(self.say("ask_day"),"speak","booking_catalog")
             test = next((k for k,ws in TESTS.items() if any(w in t for w in ws)), None)
             if test and any(d in t for d in DAYS):
                 self.booking={"test":test,"day":raw.strip()}
