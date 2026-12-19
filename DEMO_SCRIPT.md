@@ -3,12 +3,14 @@ Approved by Daba 2026-12-17 (v2.4 worldwide).
 Record only after the Twilio number is live. Do not label browser footage
 as a phone call. Judge number: [fill after provisioning]. Video: [YouTube link after upload]
 
-- 0:00-0:10 Hook (face cam): "In Cameroon, patients travel across town to
-  ask one question: are my results ready? LabLink answers that call — in
-  12 languages — safely."
-- 0:10-0:50 LIVE CALL 1 (EN): dial the judge number on speaker. AI
-  disclosure, "Are my results ready?", "My code is L A B one two three"
-  → ready, plus "I cannot interpret results by phone."
+- 0:00-0:15 LIVE CALL HOOK (no face cam, no setup): phone on speaker
+  already dialing the judge number at frame one; agent answers with AI
+  disclosure, caller asks "Are my results ready?" Caption: "Live call.
+  LabLink answers — in 12 languages — safely." (Rules: live call working
+  in the first 10-15 seconds; team story stays in the written description.)
+- 0:15-0:50 LIVE CALL 1 continues (EN): "My code is L A B one two three"
+  → ready, plus "I cannot interpret results by phone." Interrupt the agent
+  once mid-sentence to show barge-in.
 - 0:50-1:20 LIVE CALL 2 (FR): "Bonjour, comment préparer un test HbA1c ?"
   then book a blood test tomorrow morning → booking reference. Cut to the
   browser test page showing the calendar link with no patient details.

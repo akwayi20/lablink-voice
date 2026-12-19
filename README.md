@@ -1,5 +1,12 @@
 # LabLink Voice — worldwide laboratory phone agent (Twilio Voice AI Hackathon, Track 1)
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Tests](https://img.shields.io/badge/tests-82%20unit%20%2B%2012%20evals%20%2B%201000--case-brightgreen.svg)](TEST-REPORT-1000.md)
+[![Live demo](https://img.shields.io/badge/live%20demo-lablink--voice.onrender.com-blue.svg)](https://lablink-voice.onrender.com/test)
+
+**License: [MIT](LICENSE)** · Live browser test: https://lablink-voice.onrender.com/test ·
+Architecture: [`ARCHITECTURE.md`](ARCHITECTURE.md) · Submission checklist: [`SUBMISSION-CHECKLIST.md`](SUBMISSION-CHECKLIST.md)
+
 **Problem.** In Cameroon and much of Francophone Africa, patients travel to the lab just to ask
 "are my results ready?", phone lines go unanswered, and anxious callers ask staff to interpret
 results by phone — unsafe and unscalable. LabLink answers calls with full agent replies in **12 languages** (EN, FR, ES, PT, AR, SW, HA, DE, IT, ZH, HI, Cameroonian Pidgin), **249 countries** and **85 browser speech locales** selectable for worldwide testing (see `WORLDWIDE.md`),
@@ -22,11 +29,15 @@ Caller → Twilio number → `POST /voice` (TwiML `<Connect><ConversationRelay>`
 `/handoff` Connect-action callback dials the lab team. `/simulate` mirrors the core over HTTP
 for demos and automated testing. **Zero dependencies** — Python 3.11+ stdlib only, including a
 minimal RFC6455 WebSocket server, so it deploys anywhere in seconds.
+Optional LLM intent adapter (`llm_adapter.py`, OpenAI/Anthropic/Gemini via env key): classifies
+only free text the deterministic matcher cannot place, into a logistics allowlist; model text is
+never spoken, codes/numbers are redacted, guardrails run first, no key = disabled. Included and
+mock-tested, not live on the public demo. Full diagram: `ARCHITECTURE.md`.
 
 ## Run
 ```bash
 python3 server.py            # PORT=8080 default; GET /health
-python3 -m unittest discover -s tests -v   # 56 tests
+python3 -m unittest discover -s tests -v   # 82 tests
 python3 evals/run_evals.py                  # 12 regression evals
 python3 load_test.py http://localhost:8080 20  # 20 concurrent simulated calls
 curl -X POST localhost:8080/simulate -H 'Content-Type: application/json' \

@@ -45,12 +45,18 @@ The dialogue core is deterministic and safety-first: the guardrails are code,
 not prompt text a caller can jailbreak. Accent-insensitive intent matching,
 spoken-code parsing ("L A B one two three", "my code is LAB123"), DTMF entry,
 X-Twilio-Signature validation, and human handoff via the Connect action.
+Bring-your-own-LLM, safely: an optional LLM adapter (OpenAI / Anthropic /
+Gemini via env key) classifies only free text the deterministic matcher
+cannot place, into a logistics intent allowlist; the model's text is never
+spoken, codes and numbers are redacted, and every safety check runs before
+the model is consulted. It is included and mock-tested; it is not live on
+the public demo, where no provider key is configured.
 Booking personal details are encrypted at rest when the lab configures its
 key; the public demo runs memory-only with 24-hour auto-expiry, masked admin
 views, delete-my-booking by reference plus verification code, and calendar
 events with zero patient details.
 
-Verification: 70 unit tests, 12 regression evals, and a 1000-case automated
+Verification: 82 unit tests, 12 regression evals, and a 1000-case automated
 run covering the 100-test catalog in English and French, all 12 agent
 languages, result codes, booking and privacy, safety refusals and prompt
 injection, all 249 countries and 85 locales — 1000/1000 after fixing two

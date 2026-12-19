@@ -190,6 +190,8 @@ class Session:
     country: str = ""
     locale: str = "en-US"
     requested_lang: str = "en"
+    llm_env: dict = field(default=None, repr=False)       # tests only
+    llm_transport: object = field(default=None, repr=False)  # tests only
 
     def say(self, key, **kw):
         table = S.get(self.lang, S["en"])
@@ -344,6 +346,20 @@ class Session:
             self.state="end"; return self._ret(self.say("bye"),"end","bye")
         if t in LANG_NAMES or t in ("fr","es","pt","ar","sw","ha","zh","pcm"):
             return self._ret(self.say("lang_switch"),"speak","language")
+        # Optional LLM intent adapter: only reached after every deterministic
+        # safety check above has passed and no deterministic intent matched.
+        # Model output is allowlist-validated; its text is never spoken.
+        try:
+            from llm_adapter import classify_intent, CANONICAL
+            _intent = classify_intent(raw, self.lang, env=self.llm_env,
+                                      transport=self.llm_transport)
+        except Exception:
+            _intent = None
+        if _intent in CANONICAL:
+            self.events.append({"intent": f"llm_intent_{_intent}",
+                                "action": "llm_classify", "lang": self.lang,
+                                "state": self.state})
+            return self.handle(CANONICAL[_intent])
         self.fallbacks += 1
         if self.fallbacks >= 3:
             self.state="handoff"; return self._ret(self.say("handoff"),"handoff","fallback_handoff")
