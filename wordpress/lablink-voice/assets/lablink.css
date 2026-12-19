@@ -1,0 +1,32 @@
+.lablink-widget{max-width:760px;margin:1em auto;padding:16px;border:1px solid #d7dee8;border-radius:14px;font-family:inherit;background:#fff;color:#14202e;box-sizing:border-box}
+.lablink-widget *{box-sizing:border-box}
+.ll-head{display:flex;flex-direction:column;gap:2px;margin-bottom:8px}
+.ll-head strong{font-size:1.25em;color:#0b5cad}
+.ll-demo{background:#fff7e0;border:1px solid #e8c860;border-radius:8px;padding:8px 10px}
+.ll-pickers{display:flex;gap:12px;flex-wrap:wrap;margin:10px 0}
+.ll-pickers label{flex:1 1 220px;display:flex;flex-direction:column;gap:4px}
+.lablink-widget select,.lablink-widget input,.lablink-widget textarea{width:100%;padding:9px;border:1px solid #b9c6d4;border-radius:8px;font:inherit;background:#fff;color:#14202e}
+.ll-tabs{display:flex;gap:8px;margin:12px 0;flex-wrap:wrap}
+.ll-tab{padding:8px 14px;border:1px solid #0b5cad;border-radius:999px;background:#fff;color:#0b5cad;cursor:pointer}
+.ll-tab.is-active{background:#0b5cad;color:#fff}
+.ll-transcript{min-height:140px;max-height:340px;overflow:auto;display:flex;flex-direction:column;gap:8px;padding:10px;background:#f4f8fc;border-radius:10px}
+.ll-msg{max-width:88%;padding:9px 12px;border-radius:12px;line-height:1.4;white-space:pre-wrap}
+.ll-msg.agent{background:#e3effb;align-self:flex-start}
+.ll-msg.user{background:#0b5cad;color:#fff;align-self:flex-end}
+.ll-msg.sys{background:#eee;align-self:center}
+.ll-chips{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.ll-chips button{padding:7px 12px;border-radius:999px;border:1px solid #b9c6d4;background:#fff;cursor:pointer}
+.ll-row{display:flex;gap:8px;flex-wrap:wrap}
+.ll-row .ll-text{flex:1 1 180px}
+.lablink-widget button{font:inherit}
+.ll-start,.ll-send,.ll-book-submit{background:#0b5cad;color:#fff;border:0;border-radius:8px;padding:10px 16px;cursor:pointer}
+.ll-mic{border:1px solid #b9c6d4;background:#fff;border-radius:8px;padding:10px 14px;cursor:pointer}
+.ll-mic.listening{background:#ffe3e3;border-color:#d66}
+.ll-catalog{display:flex;flex-direction:column;gap:6px;margin-top:10px;max-height:420px;overflow:auto}
+.ll-test{padding:8px 10px;border:1px solid #e1e9f2;border-radius:8px}
+.ll-booking,.ll-delete{display:flex;flex-direction:column;gap:12px}
+.ll-booking label,.ll-delete label{display:flex;flex-direction:column;gap:4px}
+.ll-consent{flex-direction:row!important;align-items:flex-start;gap:8px!important}
+.ll-consent input{width:auto;margin-top:4px}
+.ll-privacy{color:#4a5a6a;font-size:.92em}
+@media(max-width:560px){.ll-msg{max-width:96%}.ll-row button{flex:1 1 auto}}
