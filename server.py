@@ -22,7 +22,7 @@ from lablink_core import Session, S
 from worldwide import COUNTRIES, LANGUAGES, FULL_AGENT_LANGS, country_context
 import booking as booking_mod
 
-VERSION = "2.4.0"
+VERSION = "2.4.1"
 from lablink_platform import (METRICS, IdempotencyStore, InMemorySessionStore,
     RateLimiter, messaging_payload, redact, render_template)
 import time as _time

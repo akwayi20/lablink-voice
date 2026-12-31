@@ -1,11 +1,12 @@
-# LabLink Voice — worldwide laboratory phone agent (Twilio Voice AI Hackathon, Track 1)
+# LabLink Voice — privacy-first laboratory phone agent
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Tests](https://img.shields.io/badge/tests-82%20unit%20%2B%2012%20evals%20%2B%201000--case-brightgreen.svg)](TEST-REPORT-1000.md)
 [![Live demo](https://img.shields.io/badge/live%20demo-lablink--voice.onrender.com-blue.svg)](https://lablink-voice.onrender.com/test)
+[![CI](https://github.com/akwayi20/lablink-voice/actions/workflows/ci.yml/badge.svg)](https://github.com/akwayi20/lablink-voice/actions/workflows/ci.yml)
 
 **License: [MIT](LICENSE)** · Live browser test: https://lablink-voice.onrender.com/test ·
-Architecture: [`ARCHITECTURE.md`](ARCHITECTURE.md) · Submission checklist: [`SUBMISSION-CHECKLIST.md`](SUBMISSION-CHECKLIST.md)
+Architecture: [`ARCHITECTURE.md`](ARCHITECTURE.md) · Roadmap: [`ROADMAP.md`](ROADMAP.md) · Security: [`SECURITY.md`](SECURITY.md) · Contributing: [`CONTRIBUTING.md`](CONTRIBUTING.md)
 
 **Problem.** In Cameroon and much of Francophone Africa, patients travel to the lab just to ask
 "are my results ready?", phone lines go unanswered, and anxious callers ask staff to interpret
@@ -60,19 +61,28 @@ Demo codes: `LAB123` ready · `LAB456` pending · `LAB789` in analysis.
 - Session-store + provider-failover + retry-queue abstractions, rate limiting/per-caller lockout, AMD outbound logic (quiet hours, retries, SMS fallback), MCP lab-tools stub (`/mcp/tools`, `/mcp/call`).
 - Docs: `ARCHITECTURE.md` (Mermaid), `PROMPTS.md` (script versioning), `PRIVACY_AND_THREATS.md` (privacy + STRIDE). Built with privacy practices in mind — not claimed HIPAA compliant.
 
-## Roadmap
-Real LIS integration (replace `DEMO_RESULTS`), SMS confirmations via Twilio Messaging,
-caller-ID + code two-factor for status, WhatsApp channel, multi-lab tenancy.
-Built by Akwayi Mpah (Medical Laboratory Sciences, Cameroon) — domain-built, not demo-built.
+## Project status and maintenance
 
+LabLink Voice is an actively maintained, emerging open-source project. It is not yet widely adopted and it is not a substitute for a laboratory information system, clinical advice, or a production deployment review. The public demo uses synthetic data. Live Twilio phone proof and pilot feedback from a real laboratory remain roadmap items.
+
+Primary maintainer: **Akwayi Mpah** ([@akwayi20](https://github.com/akwayi20)), working in English and French from Cameroon. Maintenance covers the deterministic safety core, privacy controls, tests and evals, documentation, releases, and deployment.
+
+- Bugs and feature requests: [GitHub Issues](https://github.com/akwayi20/lablink-voice/issues)
+- Contribution guide: [`CONTRIBUTING.md`](CONTRIBUTING.md)
+- Security reports: [`SECURITY.md`](SECURITY.md). Do not post patient data, secrets, or vulnerability details in a public issue.
+- Support boundaries: [`SUPPORT.md`](SUPPORT.md)
+- Release history: [`CHANGELOG.md`](CHANGELOG.md)
+- Roadmap: [`ROADMAP.md`](ROADMAP.md)
+
+Built by Akwayi Mpah (Medical Laboratory Sciences, Cameroon) — domain-built, not demo-built. The project is also entered in the Twilio Voice AI Hackathon, Track 1.
 
 ## Contact
-Discord: akwayi20
+GitHub: [@akwayi20](https://github.com/akwayi20) · Discord: akwayi20
 
 ## Judging criteria map (Twilio guidance, added 2026-12-14)
 | Criterion | What judges look for | LabLink evidence today (honest state) | Remaining live proof |
 |---|---|---|---|
-| Technological Implementation | Required Twilio products; real-time speech, interruptions, latency; AI model integration | Conversation Relay-ready WebSocket server (setup/prompt/dtmf/interrupt/error), signature validation, DTMF, deterministic dialogue core + safety guardrails in code; 43 unit tests, 12 evals, local 20-call load test; latency metrics vs 1.5s target in `/dashboard` | Live Twilio number + Conversation Relay call (account upgrade/$25 credit pending — trials unavailable in Cameroon); measured live latency/barge-in; any LLM layer kept behind deterministic safety core |
+| Technological Implementation | Required Twilio products; real-time speech, interruptions, latency; AI model integration | Conversation Relay-ready WebSocket server (setup/prompt/dtmf/interrupt/error), signature validation, DTMF, deterministic dialogue core + safety guardrails in code; 82 unit tests, 12 evals, local 20-call load test; latency metrics vs 1.5s target in `/dashboard` | Live Twilio number + Conversation Relay call (account upgrade/$25 credit pending — trials unavailable in Cameroon); measured live latency/barge-in; any LLM layer kept behind deterministic safety core |
 | Design | Natural caller experience: clear turn-taking, fitting voice, graceful error handling | AI disclosure first sentence; EN/FR/Pidgin auto-detect; spoken-code + DTMF entry; 3-attempt lockout → human; empathetic refusal + warm handoff; error/empty states in core tests | Live voice selection per language and turn-taking tuning on real calls; caller testing with EN/FR/Pidgin speakers |
 | Potential Impact | Real problem, specific audience, call-back value | Cameroon/Francophone labs: result-ready status without travel, booking, test prep, opening hours; never speaks values/diagnoses | Pilot feedback from a real lab; call-volume/time-saved metrics (not yet collected — do not claim) |
 | Innovation/Idea | Beyond a standard support bot | Safety-by-code refusal to do medicine; bilingual + Pidgin lab logistics; reference-code gate; warm handoff with summary; MCP lab-tools stub | Live end-to-end demonstration of the safety moment + handoff |
@@ -81,7 +91,7 @@ Discord: akwayi20
 ## Credit-saving plan (Twilio guidance, 2026-12-14)
 - **Develop locally + tunnel:** run `python3 server.py` locally and expose with a tunnel such as ngrok, so Twilio credit is spent only on voice minutes during actual calls — not on hosting iteration. (Not yet done live; planned once account upgrade/credit lands.)
 - **Browser testing first:** test with the Twilio Voice JavaScript SDK in the browser — cheaper than phone calls: https://www.twilio.com/en-us/blog/developers/tutorials/product/voice-ai-conversationrelay-twilio-voice-sdk (not yet run; planned before PSTN judge-number testing).
-- **Text-first:** test logic and prompts in text before placing calls — `/simulate` endpoint, 43 unit tests, 12 evals already do this locally at $0.
+- **Text-first:** test logic and prompts in text before placing calls — `/simulate` endpoint, 82 unit tests, 12 evals already do this locally at $0.
 - **Smaller model while iterating:** if/when an LLM layer is added behind the deterministic core, iterate on a smaller/cheaper model and reserve larger models for final evaluation.
 - **Costs not covered:** LLM and speech-provider costs are **not** covered by Twilio credit. Set spending limits/alerts with those providers before any live test; no spending without explicit approval of exact price.
 
