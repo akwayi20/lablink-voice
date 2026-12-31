@@ -1,0 +1,54 @@
+name: Bug report
+description: Report a reproducible LabLink problem using synthetic data only
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not include patient data, phone numbers, reference codes, credentials, or production logs.
+        For security or privacy issues, follow SECURITY.md instead of opening a public issue.
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      placeholder: "2.4.1 or commit SHA"
+    validations:
+      required: true
+  - type: dropdown
+    id: language
+    attributes:
+      label: Language
+      options:
+        - English
+        - French
+        - Cameroonian Pidgin
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Use synthetic inputs and demo codes only.
+      placeholder: "1. Open /test\n2. Enter ...\n3. Observe ..."
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behaviour
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behaviour
+    validations:
+      required: true
+  - type: textarea
+    id: tests
+    attributes:
+      label: Test output
+      description: Paste only the relevant unit-test or eval summary.
+      render: shell
