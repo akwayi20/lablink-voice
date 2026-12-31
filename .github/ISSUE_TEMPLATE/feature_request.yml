@@ -1,0 +1,42 @@
+name: Feature request
+description: Propose a laboratory workflow improvement
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        LabLink will not diagnose, interpret results, or speak result values.
+        Please use synthetic examples only.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What laboratory workflow is difficult today, and for whom?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed change
+    validations:
+      required: true
+  - type: textarea
+    id: safety
+    attributes:
+      label: Safety and privacy impact
+      description: How would this preserve AI disclosure, gated status, human handoff, and data minimisation?
+    validations:
+      required: true
+  - type: dropdown
+    id: language
+    attributes:
+      label: Primary language
+      options:
+        - English
+        - French
+        - Cameroonian Pidgin
+        - Multiple languages
+        - Not language-specific
+    validations:
+      required: true
