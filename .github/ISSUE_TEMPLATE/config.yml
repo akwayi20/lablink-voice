@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security policy
+    url: https://github.com/akwayi20/lablink-voice/blob/main/SECURITY.md
+    about: Report vulnerabilities and privacy concerns privately.
+  - name: Support guide
+    url: https://github.com/akwayi20/lablink-voice/blob/main/SUPPORT.md
+    about: Check support boundaries before opening an issue.
+  - name: Synthetic demo
+    url: https://lablink-voice.onrender.com/test
+    about: Try LabLink with synthetic data only.
